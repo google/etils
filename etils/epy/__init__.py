@@ -20,13 +20,16 @@ import sys
 
 from etils.epy import _internal
 from etils.epy import typing
+# Imported before adhoc_utils to avoid a circular import with etils.epath.gpath.
+# pylint: disable=g-bad-import-order
+from etils.epy.env_utils import getuser
+from etils.epy.env_utils import is_notebook
+from etils.epy.env_utils import is_test
+# pylint: enable=g-bad-import-order
 from etils.epy.adhoc_utils.binary_import import binary_adhoc
 from etils.epy.contextlib import ContextManager
 from etils.epy.contextlib import ExitStack
 from etils.epy.descriptors import classproperty
-from etils.epy.env_utils import getuser
-from etils.epy.env_utils import is_notebook
-from etils.epy.env_utils import is_test
 from etils.epy.itertools import groupby
 from etils.epy.itertools import splitby
 from etils.epy.itertools import zip_dict
