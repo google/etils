@@ -23,7 +23,6 @@
 
 from __future__ import annotations
 
-import builtins
 import collections
 import contextlib
 import dataclasses
@@ -35,6 +34,7 @@ import threading
 import types
 from typing import Any, Callable, ContextManager, Iterator
 
+from etils.epy import _internal
 from etils.epy import reraise_utils
 from etils.epy.adhoc_utils import curr_args
 
@@ -158,7 +158,9 @@ def lazy_imports(
   """Context Manager which lazy loads packages.
 
   Their import is not executed immediately, but is postponed to the first
-  call of one of their attributes.
+  call of one of their attributes. Scoping is thread-local: only imports
+  executed on the calling thread are lazy, while other threads continue to
+  perform normal imports.
 
   Limitation:
 
@@ -202,17 +204,14 @@ def lazy_imports(
     None
   """
   # Need to mock `__import__` (instead of `sys.meta_path`, as we do not want
-  # to modify the `sys.modules` cache in any way)
-  original_import = builtins.__import__
-  try:
-    builtins.__import__ = functools.partial(
-        _lazy_import,
-        error_callback=error_callback,
-        success_callback=success_callback,
-    )
+  # to modify the `sys.modules` cache in any way).
+  import_fn = functools.partial(
+      _lazy_import,
+      error_callback=error_callback,
+      success_callback=success_callback,
+  )
+  with _internal.override_import(import_fn):
     yield
-  finally:
-    builtins.__import__ = original_import
 
 
 def _lazy_import(
