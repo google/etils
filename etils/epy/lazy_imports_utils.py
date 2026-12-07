@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import builtins
 import collections
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import dataclasses
 import functools
@@ -33,7 +34,7 @@ import inspect
 import sys
 import threading
 import types
-from typing import Any, Callable, ContextManager, Iterator
+from typing import Any, ContextManager
 
 from etils.epy import reraise_utils
 from etils.epy.adhoc_utils import curr_args
@@ -47,6 +48,28 @@ _getattr_static = inspect.getattr_static
 # Store a lock per module to avoid problems with multiple threads trying to
 # import the same module at the same time.
 _LOCK_PER_MODULE = collections.defaultdict(threading.Lock)
+
+_BUILTIN_IMPORT = builtins.__import__
+_IMPORT_LOCK = threading.RLock()
+_ACTIVE_COUNT = 0
+_ORIGINAL_IMPORT: Callable[..., Any] | None = None
+_THREAD_STATE = threading.local()
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _LazyImportContext:
+  """Per-scope callbacks for an active `lazy_imports()` context."""
+
+  error_callback: str | _ErrorCallback | None
+  success_callback: _SuccessCallback | None
+
+
+def _get_thread_stack() -> list[_LazyImportContext]:
+  stack = getattr(_THREAD_STATE, "stack", None)
+  if stack is None:
+    stack = []
+    _THREAD_STATE.stack = stack
+  return stack
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -149,6 +172,71 @@ def _register_submodule(module: LazyModule, name: str) -> LazyModule:
   return child_module
 
 
+def _restore_original_import_if_idle() -> None:
+  """Restores `builtins.__import__` when no `lazy_imports()` scope is active."""
+  global _ORIGINAL_IMPORT
+  if _ACTIVE_COUNT == 0:
+    orig_import = _ORIGINAL_IMPORT
+    if builtins.__import__ is _dispatch_import and orig_import is not None:
+      builtins.__import__ = orig_import
+    _ORIGINAL_IMPORT = None
+
+
+def _increment_active_count(count_incremented: list[bool]) -> None:
+  """Increments `_ACTIVE_COUNT` and records ownership without unwinding gaps."""
+  global _ACTIVE_COUNT
+  prev_count = _ACTIVE_COUNT
+  try:
+    _ACTIVE_COUNT += 1
+    count_incremented[0] = True
+  except BaseException:
+    if _ACTIVE_COUNT > prev_count:
+      _ACTIVE_COUNT = prev_count
+    count_incremented[0] = False
+    raise
+
+
+def _dispatch_import(  # pylint: disable=redefined-builtin
+    name: str,
+    globals: Mapping[str, object] | None = None,
+    locals: Mapping[str, object] | None = None,
+    fromlist: Sequence[str] | None = (),
+    level: int = 0,
+) -> Any:
+  """Per-thread dispatcher installed on `builtins.__import__`."""
+  stack: list[_LazyImportContext] | None = getattr(_THREAD_STATE, "stack", None)
+  if stack:
+    ctx = stack[-1]
+    fromlist_tuple = (
+        fromlist if isinstance(fromlist, tuple) else tuple(fromlist or ())
+    )
+    return _lazy_import(
+        name,
+        globals,
+        locals,
+        fromlist_tuple,
+        level,
+        error_callback=ctx.error_callback,
+        success_callback=ctx.success_callback,
+    )
+  orig_import = _ORIGINAL_IMPORT
+  if orig_import is None or orig_import is _dispatch_import:
+    # `_restore_original_import_if_idle()` restores `builtins.__import__`
+    # before clearing `_ORIGINAL_IMPORT = None`, while a concurrent 0 -> 1
+    # enter sets `_ORIGINAL_IMPORT` before installing `_dispatch_import`.
+    for _ in range(3):
+      current_import = builtins.__import__
+      if current_import is not _dispatch_import:
+        orig_import = current_import
+        break
+      orig_import = _ORIGINAL_IMPORT
+      if orig_import is not None and orig_import is not _dispatch_import:
+        break
+    else:
+      orig_import = _BUILTIN_IMPORT
+  return orig_import(name, globals, locals, fromlist, level)
+
+
 @contextlib.contextmanager
 def lazy_imports(
     *,
@@ -203,16 +291,44 @@ def lazy_imports(
   """
   # Need to mock `__import__` (instead of `sys.meta_path`, as we do not want
   # to modify the `sys.modules` cache in any way)
-  original_import = builtins.__import__
+  global _ACTIVE_COUNT, _ORIGINAL_IMPORT
+  stack = _get_thread_stack()
+  ctx = _LazyImportContext(
+      error_callback=error_callback,
+      success_callback=success_callback,
+  )
+  initial_stack_len = len(stack)
+  count_incremented = [False]
+  # Acquire _IMPORT_LOCK only for enter/exit state transitions; never hold it
+  # across `yield` or actual imports to avoid AB-BA deadlocks with Python's
+  # import lock. Wrap enter + yield in a single try/finally so any BaseException
+  # (including between lock exit and yield) unwinds cleanly.
   try:
-    builtins.__import__ = functools.partial(
-        _lazy_import,
-        error_callback=error_callback,
-        success_callback=success_callback,
-    )
+    with _IMPORT_LOCK:
+      if _ACTIVE_COUNT == 0:
+        current_import = builtins.__import__
+        if current_import is not _dispatch_import:
+          _ORIGINAL_IMPORT = current_import
+          builtins.__import__ = _dispatch_import
+        elif _ORIGINAL_IMPORT is None:
+          _ORIGINAL_IMPORT = _BUILTIN_IMPORT
+      _increment_active_count(count_incremented)
+      stack.append(ctx)
     yield
   finally:
-    builtins.__import__ = original_import
+    with _IMPORT_LOCK:
+      if len(stack) > initial_stack_len:
+        stack.pop()
+      if count_incremented[0]:
+        _ACTIVE_COUNT -= 1
+      _restore_original_import_if_idle()
+    # If a BaseException interrupted the enter `with _IMPORT_LOCK:` exit line
+    # before __exit__ ran, RLock avoids deadlocking above and this drops the
+    # leftover acquisition.
+    try:
+      _IMPORT_LOCK.release()
+    except RuntimeError:
+      pass
 
 
 def _lazy_import(
