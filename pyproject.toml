@@ -148,6 +148,7 @@ exclude = [
   "*/**/README.md",
   "**/docs/**",
   "**/*_test.py",
+  "**/*_test_utils.py",
   "**/tests/**",
 ]
 
