@@ -8,6 +8,11 @@ Changelog follow https://keepachangelog.com/ format.
 
 ## [Unreleased]
 
+*   `eapp`:
+    *   [Fix] `eapp.make_flags_parser`: annotate `cls` as `type[T]` so the
+        returned parser is typed as returning `T`, and
+        `app.run(main, flags_parser=...)` type-checks without suppressions.
+
 ## [1.15.0] - 2026-10-29
 
 *   `epath`:
