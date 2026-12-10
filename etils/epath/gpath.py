@@ -146,6 +146,10 @@ class _GPath(abstract_path.Path):
           if _is_zonal_gcs_bucket(bucket):
             return backend_lib.fsspec_backend
         return backend_lib.tf_backend
+      if backend_lib.has_active_deadline() and not backend.supports_deadline:
+        raise NotImplementedError(
+            f'epath.deadline is not supported by {type(backend).__name__}.'
+        )
       return backend
     except KeyError:
       supported = ', '.join(f'`{k}://`' for k in _PREFIX_TO_BACKEND)

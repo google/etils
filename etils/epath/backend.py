@@ -18,13 +18,16 @@ from __future__ import annotations
 
 import abc
 import contextlib
+import contextvars
 import datetime
 import functools
 import glob as glob_lib
+import io
 import os
 import pathlib
 import shutil
 import stat as stat_lib
+import time
 import typing
 from typing import Any, Callable, Iterator, NoReturn, Optional, Union
 
@@ -34,9 +37,82 @@ from etils.epath.typing import PathLike  # pylint: disable=g-importing-member
 if typing.TYPE_CHECKING:
   import fsspec
 
+# Absolute `time.monotonic()` deadline for file operations, or None for no
+# deadline.
+_deadline_monotonic: contextvars.ContextVar[float | None] = (
+    contextvars.ContextVar('_epath_deadline_monotonic', default=None)
+)
+
+
+@contextlib.contextmanager
+def deadline(timeout: float | datetime.timedelta | None) -> Iterator[None]:
+  """Sets a deadline for `epath` file operations within this context.
+
+  Backends that support per-operation deadlines (such as `gfile`) bound each
+  operation by the time remaining until the deadline and raise `TimeoutError` if
+  it expires. Backends that do not support deadlines raise `NotImplementedError`
+  when an operation is invoked while a deadline is active.
+
+  Because this uses `contextvars.ContextVar`, the deadline propagates across
+  `asyncio` tasks and `asyncio.to_thread` calls.
+
+  Args:
+    timeout: Relative duration in seconds (or `datetime.timedelta`) from now, or
+      `None` to clear any enclosing deadline.
+
+  Yields:
+    None.
+
+  Raises:
+    ValueError: If `timeout` is negative.
+  """
+  if timeout is None:
+    new_deadline = None
+  else:
+    timeout_secs = (
+        timeout.total_seconds()
+        if isinstance(timeout, datetime.timedelta)
+        else float(timeout)
+    )
+    if timeout_secs < 0:
+      raise ValueError(f'timeout must be non-negative, got {timeout!r}.')
+    new_deadline = time.monotonic() + timeout_secs
+  token = _deadline_monotonic.set(new_deadline)
+  try:
+    yield
+  finally:
+    _deadline_monotonic.reset(token)
+
+
+# Minimum remaining deadline passed to `gfile` (`datetime.timedelta` rounds
+# values below 5e-7s to 0, which `TemporaryDeadline` rejects with ValueError).
+_MIN_DEADLINE_SECS = 1e-6
+
+
+def has_active_deadline() -> bool:
+  """Returns True if an `epath.deadline` is active in the current context."""
+  return _deadline_monotonic.get() is not None
+
+
+def _remaining_deadline_secs() -> float | None:
+  """Returns remaining seconds until the active deadline, or None.
+
+  Raises:
+    TimeoutError: If an active deadline has already expired.
+  """
+  target = _deadline_monotonic.get()
+  if target is None:
+    return None
+  remaining = target - time.monotonic()
+  if remaining < _MIN_DEADLINE_SECS:
+    raise TimeoutError('epath operation deadline exceeded.')
+  return remaining
+
 
 class Backend(abc.ABC):
   """Abstract backend class."""
+
+  supports_deadline: bool = False
 
   @abc.abstractmethod
   def open(
