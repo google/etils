@@ -66,7 +66,7 @@ epath = [
     "etils[epy]",
 ]
 epath-gcs = [
-    "gcsfs",
+    "gcsfs>=2026.4.0",
     "etils[epath]",
 ]
 epath-s3 = [
@@ -148,6 +148,7 @@ exclude = [
   "*/**/README.md",
   "**/docs/**",
   "**/*_test.py",
+  "**/*_test_utils.py",
   "**/tests/**",
 ]
 

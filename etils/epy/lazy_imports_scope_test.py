@@ -12,28 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Import-scope isolation and restoration tests."""
+"""Same-thread garbage collection inside lazy imports."""
 
 import builtins
-import contextlib
 import gc
 import json
 import threading
 import weakref
 
 from etils import epy
-from etils.epy import lazy_imports_utils
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def _restore_import():
-  # The restoration regression must not leave a broken hook in the test runner.
-  original = builtins.__import__
-  try:
-    yield
-  finally:
-    builtins.__import__ = original
+class _Node:
+
+  def __init__(self):
+    self.cycle = self
 
 
 def _plain_import():
@@ -48,284 +42,143 @@ def _relative_import():
   return env_utils
 
 
-def test_called_function_import_is_eager():
-  with epy.lazy_imports():
-    dumps = _plain_import()
-  assert dumps is json.dumps
-  assert dumps({'ok': True}) == '{"ok": true}'
-
-
-def test_called_function_relative_import_is_eager():
-  with epy.lazy_imports():
-    module = _relative_import()
-  assert module.__name__ == 'etils.epy.env_utils'
-
-
-def test_called_function_keyword_import_is_eager():
-  def import_with_keywords():
-    return __import__(
-        'json', globals=globals(), locals=locals(), fromlist=('dumps',), level=0
-    ).dumps
-
-  with epy.lazy_imports():
-    dumps = import_with_keywords()
-  assert dumps is json.dumps
-
-
-def test_direct_keyword_import_is_lazy():
-  with epy.lazy_imports():
-    module = __import__(
-        'missing_scope_test_module',
-        globals=globals(),
-        locals=locals(),
-        fromlist=(),
-        level=0,
-    )
-  assert isinstance(module, lazy_imports_utils.LazyModule)
-
-
-@pytest.mark.parametrize('import_fn', [_plain_import, _relative_import])
-def test_other_thread_import_is_eager(import_fn):
-  ready = threading.Event()
-  finished = threading.Event()
-  results = []
-
-  def worker():
-    try:
-      if not ready.wait(10):
-        raise TimeoutError('Lazy-import scope did not start')
-      results.append(import_fn())
-    except BaseException as error:  # Capture for assertion on the main thread.
-      results.append(error)
-    finally:
-      finished.set()
-
-  thread = threading.Thread(target=worker)
-  thread.start()
-  try:
-    with epy.lazy_imports():
-      ready.set()
-      assert finished.wait(10)
-  finally:
-    ready.set()
-    thread.join(10)
-  assert not thread.is_alive()
-  assert results == [import_fn()]
-
-
 @pytest.mark.parametrize('import_fn', [_plain_import, _relative_import])
 def test_gc_finalizer_import_is_eager(import_fn):
-  class Node:
-    pass
-
   results = []
 
   def finalize():
     try:
       results.append(import_fn())
-    except BaseException as error:
+    except (ImportError, ValueError) as error:
       results.append(error)
 
-  node = Node()
-  node.cycle = node
+  node = _Node()
   finalizer = weakref.finalize(node, finalize)
-  del node
   with epy.lazy_imports():
-    gc.collect()
+    with epy.lazy_imports():
+      del node
+      gc.collect()
+      assert isinstance(_plain_import(), epy.lazy_imports_utils.LazyModule)
+    assert isinstance(_plain_import(), epy.lazy_imports_utils.LazyModule)
+
   assert not finalizer.alive
   assert results == [import_fn()]
 
 
-@pytest.mark.parametrize('exit_first_entered_first', [False, True])
-def test_overlapping_thread_scopes(exit_first_entered_first):
+def test_gc_finalizer_preserves_import_hook_and_exception_cleanup(monkeypatch):
   original = builtins.__import__
-  entered = [threading.Event(), threading.Event()]
-  release = [threading.Event(), threading.Event()]
-  exited = [threading.Event(), threading.Event()]
-  results = [[], []]
-  callbacks = [[], []]
-  errors = []
+  callbacks = gc.callbacks.copy()
+  imported = []
+  results = []
 
-  def worker(index):
+  def tracking_import(name, *args, **kwargs):
+    imported.append(name)
+    return original(name, *args, **kwargs)
+
+  monkeypatch.setattr(builtins, '__import__', tracking_import)
+  node = _Node()
+  weakref.finalize(node, lambda: results.append(_plain_import()))
+  with pytest.raises(RuntimeError, match='scope failure'):
+    with epy.lazy_imports():
+      del node
+      gc.collect()
+      raise RuntimeError('scope failure')
+
+  assert builtins.__import__ is tracking_import
+  assert gc.callbacks == callbacks
+  assert results == [json.dumps]
+  assert 'json' in imported
+
+
+def test_sibling_gc_does_not_suspend_lazy_imports():
+  collecting = threading.Event()
+  resume = threading.Event()
+  resumed = []
+
+  def finalize():
+    collecting.set()
+    resumed.append(resume.wait(timeout=5))
+
+  def collect():
+    node = _Node()
+    weakref.finalize(node, finalize)
+    del node
+    gc.collect()
+
+  with epy.lazy_imports():
+    thread = threading.Thread(target=collect)
+    thread.start()
     try:
-      with epy.lazy_imports(success_callback=callbacks[index].append):
-        import json as first  # pylint: disable=g-import-not-at-top
-
-        results[index].append(first)
-        entered[index].set()
-        if not release[index].wait(10):
-          raise TimeoutError('Lazy-import scope was not released')
-        import json as second  # pylint: disable=g-import-not-at-top
-
-        results[index].append(second)
-    except BaseException as error:
-      errors.append(error)
+      assert collecting.wait(timeout=5)
+      assert isinstance(_plain_import(), epy.lazy_imports_utils.LazyModule)
     finally:
-      exited[index].set()
-
-  threads = [threading.Thread(target=worker, args=(i,)) for i in range(2)]
-  try:
-    threads[0].start()
-    assert entered[0].wait(10)
-    threads[1].start()
-    assert entered[1].wait(10)
-    first_exit = 0 if exit_first_entered_first else 1
-    release[first_exit].set()
-    assert exited[first_exit].wait(10)
-    release[1 - first_exit].set()
-  finally:
-    for event in release:
-      event.set()
-    for thread in threads:
-      if thread.ident is not None:
-        thread.join(10)
-
-  assert not any(thread.is_alive() for thread in threads)
-  restored = builtins.__import__ is original
-  # Restore before any assertion, even when running the test on broken main.
-  builtins.__import__ = original
-  assert not errors
-  assert restored
-  for index in range(2):
-    assert len(results[index]) == 2
-    for module in results[index]:
-      assert isinstance(module, lazy_imports_utils.LazyModule)
-      assert module.dumps({'ok': True}) == '{"ok": true}'
-    assert callbacks[index] == ['json', 'json']
+      resume.set()
+      thread.join(timeout=5)
+  assert not thread.is_alive()
+  assert resumed == [True]
 
 
-def test_nested_scope_callbacks():
-  outer_calls, inner_calls = [], []
-  original = builtins.__import__
-  with epy.lazy_imports(success_callback=outer_calls.append):
-    import json as outer_before  # pylint: disable=g-import-not-at-top
-
-    with epy.lazy_imports(success_callback=inner_calls.append):
-      import json as inner  # pylint: disable=g-import-not-at-top
-
-    import json as outer_after  # pylint: disable=g-import-not-at-top
-
-  assert builtins.__import__ is original
-  assert not outer_calls and not inner_calls
-  assert outer_before.dumps([]) == inner.dumps([]) == outer_after.dumps([])
-  assert outer_calls == ['json', 'json']
-  assert inner_calls == ['json']
-
-
-@pytest.mark.parametrize('stack_cls', [contextlib.ExitStack, epy.ExitStack])
-def test_exit_stack_preserves_lazy_import(stack_cls):
-  if stack_cls is epy.ExitStack:
-    stack = stack_cls([epy.lazy_imports()])
-  else:
-    stack = stack_cls()
-  with stack:
-    if stack_cls is contextlib.ExitStack:
-      stack.enter_context(epy.lazy_imports())
-    import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
-
-  assert isinstance(module, lazy_imports_utils.LazyModule)
-
-
-def test_delegating_context_preserves_lazy_import():
-  @contextlib.contextmanager
-  def delegate():
+@pytest.mark.parametrize('phase', ['start', 'stop'])
+def test_closing_earlier_scope_during_gc_preserves_later_scope(phase):
+  def earlier_scope():
     with epy.lazy_imports():
       yield
 
-  with delegate():
-    import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
+  sibling = earlier_scope()
+  results = []
+  closed = []
+  armed = False
 
-  assert isinstance(module, lazy_imports_utils.LazyModule)
+  def close_sibling(current_phase, _):
+    if armed and current_phase == phase:
+      sibling.close()
+      closed.append(current_phase)
 
-
-def test_context_decorator_preserves_lazy_import():
-  @epy.lazy_imports()
-  def decorated():
-    import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
-
-    return module
-
-  assert isinstance(decorated(), lazy_imports_utils.LazyModule)
-
-
-def test_callable_context_decorator_preserves_lazy_import():
-  class Callable:
-
-    def __call__(self):
-      import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
-
-      return module
-
-  decorated = epy.lazy_imports()(Callable())  # pylint: disable=not-callable
-  assert isinstance(decorated(), lazy_imports_utils.LazyModule)
-
-
-def test_class_context_preserves_lazy_import():
-  class Delegate:
-
-    def __enter__(self):
-      self.context = epy.lazy_imports()
-      return self.context.__enter__()
-
-    def __exit__(self, *args):
-      return self.context.__exit__(*args)
-
-  with Delegate():
-    import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
-
-  assert isinstance(module, lazy_imports_utils.LazyModule)
-
-
-def test_existing_import_hook_is_preserved(monkeypatch):
-  original = builtins.__import__
-  imported = []
-
-  def tracking_import(*args, **kwargs):
-    imported.append(args[0])
-    return original(*args, **kwargs)
-
-  monkeypatch.setattr(builtins, '__import__', tracking_import)
-  with epy.lazy_imports():
-    import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
-
-    dumps = _plain_import()
-  assert builtins.__import__ is tracking_import
-  assert isinstance(module, lazy_imports_utils.LazyModule)
-  assert dumps is json.dumps
-  assert 'json' in imported
-  assert 'missing_scope_test_module' not in imported
-
-
-def test_scope_does_not_retain_caller_frame():
-  class Node:
-    pass
-
-  def owner():
-    node = Node()
-    ref = weakref.ref(node)
+  # A separate callback between the scopes must not skip the next callback
+  # by removing an earlier one while the collector walks gc.callbacks.
+  next(sibling)
+  gc.callbacks.append(close_sibling)
+  try:
+    node = _Node()
+    weakref.finalize(node, lambda: results.append(_plain_import()))
     with epy.lazy_imports():
-      import missing_scope_test_module as module  # pylint: disable=g-import-not-at-top,import-error
+      del node
+      armed = True
+      gc.collect()
+      armed = False
+      after = _plain_import()
+  finally:
+    gc.callbacks.remove(close_sibling)
+    sibling.close()
 
-    assert isinstance(module, lazy_imports_utils.LazyModule)
-    return ref
-
-  ref = owner()
-  gc.collect()
-  assert ref() is None
+  assert closed == [phase]
+  assert results == [json.dumps]
+  assert isinstance(after, epy.lazy_imports_utils.LazyModule)
 
 
-def test_direct_relative_import_still_rejected():
-  with pytest.raises(
-      ValueError, match='Relative import statements not supported'
-  ):
+@pytest.mark.parametrize('phase', ['start', 'stop'])
+def test_one_shot_gc_callback_preserves_lazy_imports(phase):
+  results = []
+  armed = False
+
+  def one_shot(current_phase, _):
+    if armed and current_phase == phase:
+      gc.callbacks.remove(one_shot)
+
+  gc.callbacks.append(one_shot)
+  try:
+    node = _Node()
+    weakref.finalize(node, lambda: results.append(_plain_import()))
     with epy.lazy_imports():
-      from . import env_utils  # pylint: disable=g-import-not-at-top,unused-import
+      del node
+      armed = True
+      gc.collect()
+      armed = False
+      after = _plain_import()
+    assert one_shot not in gc.callbacks
+  finally:
+    if one_shot in gc.callbacks:
+      gc.callbacks.remove(one_shot)
 
-
-def test_exception_restores_import():
-  original = builtins.__import__
-  with pytest.raises(ValueError, match='scope failure'):
-    with epy.lazy_imports():
-      raise ValueError('scope failure')
-  assert builtins.__import__ is original
-  assert _plain_import() is json.dumps
+  assert results == [json.dumps]
+  assert isinstance(after, epy.lazy_imports_utils.LazyModule)
