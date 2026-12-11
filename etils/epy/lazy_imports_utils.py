@@ -38,7 +38,6 @@ from etils.epy import _internal
 from etils.epy import reraise_utils
 from etils.epy.adhoc_utils import curr_args
 
-
 _ErrorCallback = Callable[[Exception], None]
 _SuccessCallback = Callable[[str], None]
 # Eagerly resolve this import since it's needed in setattr.
@@ -160,7 +159,8 @@ def lazy_imports(
   Their import is not executed immediately, but is postponed to the first
   call of one of their attributes. Scoping is thread-local: only imports
   executed on the calling thread are lazy, while other threads continue to
-  perform normal imports.
+  perform normal imports. Imports in finalizers run by cyclic garbage
+  collection are also eager.
 
   Limitation:
 
@@ -225,7 +225,10 @@ def _lazy_import(
     success_callback: _SuccessCallback | None,
 ):
   """Mock of `builtins.__import__`."""
-  del globals_, locals_  # Unused
+  if _internal.is_import_during_gc():
+    # A finalizer can import while this thread is inside nested lazy blocks.
+    with _internal.override_import(None):
+      return __import__(name, globals_, locals_, fromlist, level)
 
   if level:
     raise ValueError(f"Relative import statements not supported ({name}).")

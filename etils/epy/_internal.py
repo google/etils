@@ -20,6 +20,7 @@ import builtins
 from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import functools
+import gc
 import os
 import sys
 import threading
@@ -108,6 +109,8 @@ class _GlobalImportState:
       fork transitions.
     active_dispatchers: Currently active `_ImportDispatcher` layers tracked so
       forked children can prune entries from dead sibling threads.
+    collecting_thread: Thread currently running cyclic GC, if any.
+    gc_callbacks: Adjacent GC guards shared by all active import overrides.
     atfork_registered: Whether POSIX `os.register_at_fork` hooks have already
       been registered for this state instance.
   """
@@ -116,6 +119,8 @@ class _GlobalImportState:
       'thread_state',
       'lock',
       'active_dispatchers',
+      'collecting_thread',
+      'gc_callbacks',
       'atfork_registered',
   )
 
@@ -123,7 +128,26 @@ class _GlobalImportState:
     self.thread_state: _ImportOverrideState = _ImportOverrideState()
     self.lock = threading.RLock()
     self.active_dispatchers: set[_ImportDispatcher] = set()
+    self.collecting_thread: int | None = None
+    # CPython walks gc.callbacks by live index. If a preceding observer
+    # unregisters itself, the first slot is skipped. Both calls are idempotent.
+    self.gc_callbacks = (self._track_gc,) * 2
     self.atfork_registered: bool = False
+
+  def _track_gc(self, phase: str, _: Any) -> None:
+    self.collecting_thread = threading.get_ident() if phase == 'start' else None
+
+  def retire(self, dispatcher: _ImportDispatcher) -> None:
+    self.active_dispatchers.discard(dispatcher)
+    if self.active_dispatchers:
+      return
+    self.collecting_thread = None
+    # Avoid invoking other callbacks' __eq__ under the dispatcher lock.
+    index = len(gc.callbacks)
+    while index:
+      index -= 1
+      if gc.callbacks[index] is self.gc_callbacks[0]:
+        del gc.callbacks[index]
 
 
 class _ImportDispatcher:
@@ -251,6 +275,11 @@ def _get_or_create_global_state() -> _GlobalImportState:
 _GLOBAL_STATE: _GlobalImportState = _get_or_create_global_state()
 
 
+def is_import_during_gc() -> bool:
+  """Whether this import is running on the thread collecting cyclic garbage."""
+  return _GLOBAL_STATE.collecting_thread == threading.get_ident()
+
+
 def _register_at_fork(state: _GlobalImportState) -> None:
   """Registers POSIX fork handlers once per global import state."""
   if not hasattr(os, 'register_at_fork'):
@@ -280,7 +309,7 @@ def _register_at_fork(state: _GlobalImportState) -> None:
         dispatcher.entries.intersection_update(surviving_entries)
         if not dispatcher.entries:
           dispatcher.active = False
-          state.active_dispatchers.discard(dispatcher)
+          state.retire(dispatcher)
       builtins.__import__ = _unwrap_inactive_dispatchers(builtins.__import__)
 
     os.register_at_fork(
@@ -339,7 +368,7 @@ def override_import(import_fn: ImportFn | None) -> Iterator[None]:
             dispatcher.entries.discard(entry)
             if not dispatcher.entries:
               dispatcher.active = False
-              state.active_dispatchers.discard(dispatcher)
+              state.retire(dispatcher)
               if builtins.__import__ is dispatcher:
                 builtins.__import__ = dispatcher.original_import
             dispatcher = None
@@ -359,6 +388,10 @@ def override_import(import_fn: ImportFn | None) -> Iterator[None]:
         fresh_dispatcher.original_import = underlying
         dispatcher = fresh_dispatcher
         builtins.__import__ = dispatcher
+        # A callback per scope could skip a GC phase when a sibling exits
+        # while Python is iterating the live gc.callbacks list.
+        if not state.active_dispatchers:
+          gc.callbacks.extend(state.gc_callbacks)
         state.active_dispatchers.add(dispatcher)
         thread_stack.append(entry)
         break
@@ -380,7 +413,7 @@ def override_import(import_fn: ImportFn | None) -> Iterator[None]:
         dispatcher.entries.discard(entry)
         if not dispatcher.entries:
           dispatcher.active = False
-          state.active_dispatchers.discard(dispatcher)
+          state.retire(dispatcher)
           # Only restore if this dispatcher is still installed so exiting does
           # not clobber an external `builtins.__import__` hook installed while
           # this block was open.
