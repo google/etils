@@ -123,3 +123,13 @@ def test_interp_coords(xnp):
           [[1, 0.25], [0, 0.75]],
       ]),
   )
+
+
+@enp.testing.parametrize_xnp()
+def test_interp_large_float32_bounds(xnp):
+  # The individual bounds fit in float32, but their products do not.
+  lower = xnp.asarray(1e20, dtype=xnp.float32)
+  upper = xnp.asarray(2e20, dtype=xnp.float32)
+  vals = xnp.asarray([1e20, 1.5e20, 2e20], dtype=xnp.float32)
+  actual = enp.interp(vals, (lower, upper), (upper, 2 * upper))
+  np.testing.assert_allclose(actual, 2 * vals)

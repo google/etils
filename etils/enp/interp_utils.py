@@ -118,5 +118,6 @@ def _linear_interp_factors(
 ) -> Tuple[Union[float, FloatArray['d']], Union[float, FloatArray['d']]]:  # pyrefly: ignore[not-a-type, unknown-name]
   """Resolve the `y = a * x + b` equation and returns the factors."""
   a = (new_min - new_max) / (old_min - old_max)  # pyrefly: ignore[unsupported-operation]
-  b = (old_min * new_max - new_min * old_max) / (old_min - old_max)  # pyrefly: ignore[unsupported-operation]
+  # Reuse the slope to avoid overflowing products of the range endpoints.
+  b = new_min - a * old_min  # pyrefly: ignore[unsupported-operation]
   return a, b
