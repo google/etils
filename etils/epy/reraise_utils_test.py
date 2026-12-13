@@ -64,13 +64,25 @@ def test_reraise():
       ex.args = 'abc'  # Not a tuple  # pyrefly: ignore[bad-assignment]
       raise ex
 
-  with pytest.raises(ImportError, match='Caught: With message'):
-    with epy.maybe_reraise(prefix='Caught: '):
-      raise ImportError('With message', name='xyz')
-
   with pytest.raises(FileNotFoundError, match='Caught: With message'):
     with epy.maybe_reraise(prefix='Caught: '):
       raise FileNotFoundError('With message')
+
+
+def test_reraise_import_error():
+  error = ImportError('With message', name='xyz', path='/pkg/xyz.py')
+  if hasattr(ImportError, 'name_from'):
+    error.name_from = 'missing_symbol'
+
+  with pytest.raises(ImportError, match='Caught: With message') as exc_info:
+    with epy.maybe_reraise(prefix='Caught: '):
+      raise error
+
+  assert exc_info.value.name == 'xyz'
+  assert exc_info.value.path == '/pkg/xyz.py'
+  assert exc_info.value.msg == 'Caught: With message'
+  if hasattr(ImportError, 'name_from'):
+    assert exc_info.value.name_from == 'missing_symbol'
 
 
 def test_no_cause():

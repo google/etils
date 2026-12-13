@@ -264,8 +264,9 @@ def test_nested_contexts_restore_outer_callbacks():
     import nonexistent_outer  # pylint: disable=g-import-not-at-top,unused-import  # pyrefly: ignore[missing-import]
 
   assert builtins.__import__ is original_import
-  with pytest.raises(ImportError, match='inner_hint'):
+  with pytest.raises(ModuleNotFoundError, match='inner_hint') as exc_info:
     _ = nonexistent_inner.attr
+  assert exc_info.value.name == 'nonexistent_inner'
   with pytest.raises(ImportError, match='outer_hint'):
     _ = nonexistent_outer.attr
 
