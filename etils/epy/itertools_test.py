@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+import collections
+
 from etils import epy
 import pytest
 
@@ -79,6 +81,21 @@ def test_zip_dict():
 
   with pytest.raises(KeyError):
     list(epy.zip_dict(d1, d0))  # pyrefly: ignore[bad-argument-type]
+
+
+def test_zip_dict_missing_keys_with_defaultdict():
+  first = {'a': 1, 'b': 2}
+  d = collections.defaultdict(int, a=10)
+  with pytest.raises(KeyError):
+    list(epy.zip_dict(first, d))  # pyrefly: ignore[bad-argument-type]
+  assert d == {'a': 10}
+
+
+def test_zip_dict_missing_keys_with_counter():
+  d = {'b': 1}
+  counts = collections.Counter()
+  with pytest.raises(KeyError):
+    list(epy.zip_dict(d, d, counts))  # pyrefly: ignore[bad-argument-type]
 
 
 def test_zip_dict_three():
