@@ -104,7 +104,14 @@ def wrap_error(
     def __init__(self, msg):
       # We explicitly bypass super() as the `type(e).__init__` constructor
       # might have special kwargs
-      Exception.__init__(self, msg)  # pylint: disable=non-parent-init-called
+      if isinstance(e, ImportError):
+        # ImportError defines these attributes even when unset, so lookups
+        # never reach __getattr__.
+        ImportError.__init__(self, msg, name=e.name, path=e.path)
+        if hasattr(ImportError, 'name_from'):
+          self.name_from = e.name_from
+      else:
+        Exception.__init__(self, msg)  # pylint: disable=non-parent-init-called
 
     def __getattr__(self, name: str):
       # Capture `e` through closure. We do not pass e through __init__
