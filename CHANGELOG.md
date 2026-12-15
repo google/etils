@@ -8,6 +8,11 @@ Changelog follow https://keepachangelog.com/ format.
 
 ## [Unreleased]
 
+*   `epy`:
+    *   [Fix] `epy.reverse_fstring`: the text around the `{name}` fields is
+        matched literally. Characters such as `.`, `(`, `+` or `*` were
+        interpreted as regular expression syntax, so `f({x})` captured `(1)` for
+        `f(1)` and `*{a}` raised an error.
 *   `eapp`:
     *   [Fix] `eapp.make_flags_parser`: annotate `cls` as `type[T]` so the
         returned parser is typed as returning `T`, and

@@ -49,5 +49,11 @@ def reverse_fstring(pattern: str, string: str) -> dict[str, str] | None:
 
 @functools.cache
 def _pattern_cache(pattern: str) -> re.Pattern[str]:
-  pattern = re.sub(r'\{(?P<name>\w+)\}', r'(?P<\g<name>>.+)', pattern)
-  return re.compile(pattern)
+  # Only the `{name}` fields are regex groups. The rest of the pattern is
+  # literal text, so characters like `.`, `(` or `+` must not be interpreted.
+  parts = re.split(r'(\{\w+\})', pattern)
+  regex = ''.join(
+      f'(?P<{part[1:-1]}>.+)' if i % 2 else re.escape(part)
+      for i, part in enumerate(parts)
+  )
+  return re.compile(regex)

@@ -35,3 +35,20 @@ def test_match():
       '/home/{user}/projects/{project}',
       '/home/user-projects/'
   ) is None
+
+
+def test_literals_are_not_regex():
+  assert epy.reverse_fstring('f({x})', 'f(1)') == {'x': '1'}
+  assert epy.reverse_fstring('{a}+{b}', '1+2') == {'a': '1', 'b': '2'}
+  assert epy.reverse_fstring('[{a}]', '[7]') == {'a': '7'}
+  assert epy.reverse_fstring('*{a}', '*7') == {'a': '7'}
+  assert epy.reverse_fstring('{a}|{b}', '1|2') == {'a': '1', 'b': '2'}
+  assert epy.reverse_fstring('{a}?', '7?') == {'a': '7'}
+  assert epy.reverse_fstring('a\\{x}', 'a\\1') == {'x': '1'}
+  assert epy.reverse_fstring('^{a}$', '^7$') == {'a': '7'}
+
+
+def test_dot_only_matches_a_dot():
+  assert epy.reverse_fstring('{name}.txt', 'a.txt') == {'name': 'a'}
+  assert epy.reverse_fstring('{name}.txt', 'aXtxt') is None
+  assert epy.reverse_fstring('v1.2/{x}', 'v1X2/3') is None
