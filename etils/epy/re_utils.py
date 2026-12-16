@@ -49,5 +49,23 @@ def reverse_fstring(pattern: str, string: str) -> dict[str, str] | None:
 
 @functools.cache
 def _pattern_cache(pattern: str) -> re.Pattern[str]:
-  pattern = re.sub(r'\{(?P<name>\w+)\}', r'(?P<\g<name>>.+)', pattern)
-  return re.compile(pattern)
+  # Only the `{name}` fields are regex groups. The rest of the pattern is
+  # literal text, so characters like `.`, `(` or `+` must not be interpreted.
+  # As in f-strings, `{{` and `}}` stand for a literal brace. A name that
+  # appears again must match the same text as its first occurrence.
+  parts = re.split(r'(\{\{|\}\}|\{\w+\})', pattern)
+  seen = set()
+  regex = []
+  for part in parts:
+    if part in ('{{', '}}'):
+      regex.append(re.escape(part[0]))
+    elif re.fullmatch(r'\{\w+\}', part):
+      name = part[1:-1]
+      if name in seen:
+        regex.append(f'(?P={name})')
+      else:
+        seen.add(name)
+        regex.append(f'(?P<{name}>.+)')
+    else:
+      regex.append(re.escape(part))
+  return re.compile(''.join(regex))

@@ -35,3 +35,34 @@ def test_match():
       '/home/{user}/projects/{project}',
       '/home/user-projects/'
   ) is None
+
+
+def test_literals_are_not_regex():
+  assert epy.reverse_fstring('f({x})', 'f(1)') == {'x': '1'}
+  assert epy.reverse_fstring('{a}+{b}', '1+2') == {'a': '1', 'b': '2'}
+  assert epy.reverse_fstring('[{a}]', '[7]') == {'a': '7'}
+  assert epy.reverse_fstring('*{a}', '*7') == {'a': '7'}
+  assert epy.reverse_fstring('{a}|{b}', '1|2') == {'a': '1', 'b': '2'}
+  assert epy.reverse_fstring('{a}?', '7?') == {'a': '7'}
+  assert epy.reverse_fstring('a\\{x}', 'a\\1') == {'x': '1'}
+  assert epy.reverse_fstring('^{a}$', '^7$') == {'a': '7'}
+
+
+def test_dot_only_matches_a_dot():
+  assert epy.reverse_fstring('{name}.txt', 'a.txt') == {'name': 'a'}
+  assert epy.reverse_fstring('{name}.txt', 'aXtxt') is None
+  assert epy.reverse_fstring('v1.2/{x}', 'v1X2/3') is None
+
+
+def test_escaped_braces_are_literal():
+  assert epy.reverse_fstring('{{x}}', '{x}') == {}
+  assert epy.reverse_fstring('{{x}}', 'x') is None
+  assert epy.reverse_fstring('{{{a}}}', '{1}') == {'a': '1'}
+  assert epy.reverse_fstring('a{{b}}c{d}', 'a{b}c7') == {'d': '7'}
+
+
+def test_repeated_name_must_match_the_same_text():
+  assert epy.reverse_fstring('{x}-{x}', 'a-a') == {'x': 'a'}
+  assert epy.reverse_fstring('{x}-{x}', 'a-b') is None
+  assert epy.reverse_fstring('{x}/{y}/{x}', 'a/b/a') == {'x': 'a', 'y': 'b'}
+
