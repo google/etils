@@ -12,7 +12,8 @@ Changelog follow https://keepachangelog.com/ format.
     *   [Fix] `epy.reverse_fstring`: the text around the `{name}` fields is
         matched literally. Characters such as `.`, `(`, `+` or `*` were
         interpreted as regular expression syntax, so `f({x})` captured `(1)` for
-        `f(1)` and `*{a}` raised an error.
+        `f(1)` and `*{a}` raised an error. `{{` and `}}` now match a literal
+        brace, and a name that is repeated must match the same text each time.
 *   `eapp`:
     *   [Fix] `eapp.make_flags_parser`: annotate `cls` as `type[T]` so the
         returned parser is typed as returning `T`, and
