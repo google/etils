@@ -580,6 +580,8 @@ class _FileSystemSpecBackend(Backend):
     path, dst = os.fspath(path), os.fspath(dst)
     chunksize = 1024 * 1024  # 1 MB
     with self.open(path, mode='rb') as src_buf:
+      if path == dst:
+        raise shutil.SameFileError(f'{path!r} and {dst!r} are the same file')
       with self.open(dst, mode='wb') as dst_buf:
         while True:
           data = src_buf.read(chunksize)

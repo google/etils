@@ -21,6 +21,7 @@ import grp
 import os
 import pathlib
 import pwd
+import shutil
 from typing import Dict, Union
 from unittest import mock
 
@@ -506,6 +507,22 @@ def _test_copy_with_overwrite(
     )
 
 
+def _test_copy_to_self(
+    backend: epath.backend.Backend,
+    tmp_path: pathlib.Path,
+):
+  path = tmp_path / 'file.txt'
+  with pytest.raises(FileNotFoundError):
+    backend.copy(path, str(path), overwrite=True)
+
+  path.write_bytes(b'original')
+  with pytest.raises(FileExistsError):
+    backend.copy(path, str(path), overwrite=False)
+  with pytest.raises(shutil.SameFileError):
+    backend.copy(path, str(path), overwrite=True)
+  assert path.read_bytes() == b'original'
+
+
 def _test_stat(
     backend: epath.backend.Backend,
     tmp_path: pathlib.Path,
@@ -570,6 +587,7 @@ def _test_stat(
         _test_replace,
         _test_copy,
         _test_copy_with_overwrite,
+        _test_copy_to_self,
         _test_stat,
         _test_walk,
     ],
