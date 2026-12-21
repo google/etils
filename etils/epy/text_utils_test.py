@@ -230,6 +230,12 @@ def test_diff():
   )"""
 
 
+def test_diff_str():
+  assert epy.diff_str('foo\nbar', 'foo\nbaz') == '  foo\n- bar\n+ baz'
+  assert epy.diff_str('1', 2) == '- 1\n+ 2'
+  assert epy.diff_str(1, '2') == '- 1\n+ 2'
+
+
 def test_pprint_namedtuple():
   A = collections.namedtuple('A', ['x', 'y'])
   a = A(
