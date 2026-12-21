@@ -532,5 +532,5 @@ def diff_str(a: str | object, b: str | object) -> str:
   if not isinstance(b, str):
     b = pretty_repr(b)
 
-  diff = difflib.ndiff(a.split('\n'), b.split('\n'))
+  diff = difflib.ndiff(a.splitlines(), b.splitlines())
   return '\n'.join(diff)
