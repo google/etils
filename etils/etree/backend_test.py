@@ -83,3 +83,28 @@ def test_py_map_defaultdict():
   d2 = etree.py.backend.unflatten(tree_struct, flat0)
   assert d2 == d
   assert isinstance(d2, collections.defaultdict)
+
+
+def test_py_map_counter():
+  counts = collections.Counter(pears=2, apples=4, empty=0, debt=-2)
+  copied = etree.copy(counts)
+  assert isinstance(copied, collections.Counter)
+  assert copied is not counts
+  assert list(copied.items()) == list(counts.items())
+
+  mapped = etree.map(lambda x: x * 2, counts)
+  assert isinstance(mapped, collections.Counter)
+  assert list(mapped.items()) == [
+      ('pears', 4),
+      ('apples', 8),
+      ('empty', 0),
+      ('debt', -4),
+  ]
+
+
+def test_py_unflatten_counter():
+  counts = collections.Counter(pears=2, apples=4, empty=0, debt=-2)
+  flat, structure = etree.py.backend.flatten(counts)
+  restored = etree.py.backend.unflatten(structure, flat)
+  assert isinstance(restored, collections.Counter)
+  assert list(restored.items()) == list(counts.items())

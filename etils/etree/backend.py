@@ -203,6 +203,18 @@ _MAPPING_TYPES = (dict, collections.abc.Mapping)
 _ALL_TYPES = _SEQUENCE_TYPES + _MAPPING_TYPES
 
 
+def _rebuild_mapping(original, items):
+  """Rebuild a mapping from its transformed key-value pairs."""
+  if isinstance(original, collections.defaultdict):
+    result = type(original)(original.default_factory)
+    result.update(items)
+    return result
+  if isinstance(original, collections.Counter):
+    # Counter counts iterable elements, so pass a mapping of keys to counts.
+    return type(original)(dict(items))
+  return type(original)(items)
+
+
 class Python(Backend):
   """Pure `Python` backend."""
 
@@ -224,12 +236,7 @@ class Python(Backend):
           (k, self.map(map_fn, *v, is_leaf=is_leaf))
           for k, v in epy.zip_dict(*trees)
       )
-      if isinstance(tree0, collections.defaultdict):
-        new_tree = type(tree0)(tree0.default_factory)
-        new_tree.update(new_items)
-        return new_tree
-      else:
-        return type(tree0)(new_items)  # pyrefly: ignore[bad-argument-count]
+      return _rebuild_mapping(tree0, new_items)
     else:  # leaf
       return map_fn(*trees)
 
@@ -270,12 +277,7 @@ class Python(Backend):
       # Restore original dict order
       new_items = ((k, ordered_items[k]) for k in structure)
 
-      if isinstance(structure, collections.defaultdict):
-        new_tree = type(structure)(structure.default_factory)
-        new_tree.update(new_items)
-        return new_tree
-      else:
-        return type(structure)(new_items)  # pyrefly: ignore[bad-argument-count]
+      return _rebuild_mapping(structure, new_items)
     else:  # leaf
       return next(flat_iter)
 
