@@ -511,3 +511,10 @@ def test_is_zonal_gcs_bucket(
     assert epath.gpath._is_zonal_gcs_bucket(bucket) is expected
   finally:
     epath.gpath._is_zonal_gcs_bucket.cache_clear()
+
+
+def test_join_uri_replaces_previous_parts():
+  path = epath.Path('gs://b/a') / 'gs://other/file'
+  assert os.fspath(path) == 'gs://other/file'
+  assert os.fspath(epath.Path('/a', 's3://bucket')) == 's3://bucket'
+  assert os.fspath(epath.Path('gs://b') / 'c' / 'd') == 'gs://b/c/d'

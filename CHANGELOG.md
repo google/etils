@@ -8,6 +8,9 @@ Changelog follow https://keepachangelog.com/ format.
 
 ## [Unreleased]
 
+*   `epath`:
+    *   [Fix] Joining a URI (e.g. `path / 'gs://bucket/file'`) now replaces the
+        previous parts instead of producing a mangled path.
 *   `eapp`:
     *   [Fix] `eapp.make_flags_parser`: annotate `cls` as `type[T]` so the
         returned parser is typed as returning `T`, and
