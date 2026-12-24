@@ -127,6 +127,18 @@ def test_pretty_repr_tuple():
   assert epy.pretty_repr([1, 2]) == '[1, 2]'
 
 
+def test_pretty_repr_multiline_singleton_tuple():
+  obj = (['a long first item', 'a long second item'],)
+  assert epy.pretty_repr(obj) == epy.dedent("""
+      (
+          [
+              'a long first item',
+              'a long second item',
+          ],
+      )
+  """)
+
+
 def _fn_with_var_args(*args):  # pylint: disable=unused-argument
   return
 

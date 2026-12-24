@@ -276,8 +276,8 @@ def pretty_repr_top_level(obj: Any, *, force: bool = True) -> str:
         content=obj,
         braces='[' if isinstance(obj, list) else '(',
     )
-    # Singleton tuple have a trailing `,`
-    if isinstance(obj, tuple) and len(obj) == 1:
+    # Multiline blocks already include a comma after each item.
+    if isinstance(obj, tuple) and len(obj) == 1 and '\n' not in lines:
       lines = lines.removesuffix(')') + ',)'
     return lines
   elif type(obj) is dict:  # pylint: disable=unidiomatic-typecheck
