@@ -148,3 +148,13 @@ def test_interp_unsigned_extrapolation(xnp):
   vals = xnp.asarray([0, 10, 20], dtype=xnp.uint8)
   actual = enp.interp(vals, (10, 20), (0, 1))
   np.testing.assert_allclose(actual, [-1, 0, 1], atol=1e-6)
+
+
+@enp.testing.parametrize_xnp()
+def test_interp_preserves_small_endpoints(xnp):
+  vals = xnp.asarray([-1., -0.5, 0.], dtype=xnp.float32)
+  bounds = xnp.asarray([-1e10, 1.], dtype=xnp.float32)
+  for lower, upper in ((bounds[0], bounds[1]), (bounds[1], bounds[0])):
+    actual = enp.interp(vals, (vals[0], vals[-1]), (lower, upper))
+    np.testing.assert_array_equal(actual[0], lower)
+    np.testing.assert_array_equal(actual[-1], upper)

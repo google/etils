@@ -108,8 +108,14 @@ def interp(
   old_min, old_max = from_
   new_min, new_max = to
   slope = (new_min - new_max) / (old_min - old_max)
-  # Center before scaling to avoid cancellation for narrow, offset ranges.
+  # Center on the nearer endpoint to avoid cancellation at either end.
   if lazy.as_np_dtype(x.dtype).kind == 'f':
-    return slope * (x - old_min) + new_min
+    from_min = x - old_min
+    from_max = x - old_max
+    return xnp.where(
+        xnp.abs(from_min) <= xnp.abs(from_max),
+        slope * from_min + new_min,
+        slope * from_max + new_max,
+    )
   # Subtracting in the input dtype can wrap for integer arrays.
   return slope * x + (new_min - slope * old_min)
