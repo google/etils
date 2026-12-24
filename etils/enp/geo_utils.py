@@ -63,6 +63,15 @@ def angle_between(
     xnp: numpy_utils.NpModule = ...,
 ) -> FloatArray['... 1?']:  # pyrefly: ignore[not-a-type]
   """Compute angle between 2 vectors, unsigned."""
+
+  # The angle is unchanged by positive scaling. Bound both products before
+  # squaring the cross product in norm, even for low-precision inputs.
+  def rescale(x):
+    reduce_max = xnp.amax if numpy_utils.lazy.is_torch_xnp(xnp) else xnp.max
+    scale = reduce_max(xnp.abs(x), axis=-1, keepdims=True)
+    return x / xnp.where(scale == 0, xnp.ones_like(scale), scale)
+
+  x0, x1 = rescale(x0), rescale(x1)
   a0 = compat.norm(xnp.cross(x0, x1), axis=-1, keepdims=keepdims)
   a1 = batch_dot(x0, x1, keepdims=keepdims)
   angle = xnp.arctan2(a0, a1)
