@@ -393,6 +393,19 @@ def test_format():
   assert template_path == epath.Path('/home/adibou/foo.py')
 
 
+def test_glob_literal_parent(tmp_path: pathlib.Path):
+  folder = tmp_path / 'run[1]'
+  sibling = tmp_path / 'run1'
+  folder.mkdir()
+  sibling.mkdir()
+  (folder / 'data1.csv').touch()
+  (folder / 'data2.csv').touch()
+  (sibling / 'data1.csv').touch()
+
+  path = epath.Path(folder)
+  assert list(path.glob('data[13].csv')) == [path / 'data1.csv']
+
+
 def test_rglob():
   with pytest.raises(NotImplementedError, match='Recursive'):
     list(epath.Path('/tmp/nonexisting/test').rglob('img.jpg'))
