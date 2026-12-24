@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import functools
+import glob as glob_lib
 import importlib.util
 import ntpath
 import os
@@ -200,7 +201,12 @@ class _GPath(abstract_path.Path):
 
   def glob(self, pattern: str) -> Iterator[Self]:
     """Yielding all matching files (of any kind)."""
-    pattern = self._PATH.join(self._path_str, pattern)
+    backend = self._backend
+    base = self._path_str
+    if backend is backend_lib.os_backend:
+      # Only the caller's pattern should be interpreted as a glob.
+      base = glob_lib.escape(base)
+    pattern = self._PATH.join(base, pattern)
 
     if '**' in pattern:
       raise NotImplementedError(
@@ -209,7 +215,7 @@ class _GPath(abstract_path.Path):
           f'Got: {pattern!r}'
       )
 
-    for f in self._backend.glob(pattern):
+    for f in backend.glob(pattern):
       yield self._new(f)
 
   def walk(
