@@ -14,7 +14,7 @@ convention):
 ```python
 from etils import epath  # Path utils
 from etils import epy  # Python utils
-from etils import ejax  # Jax utils
+from etils import enp  # Numpy utils
 ...
 ```
 
