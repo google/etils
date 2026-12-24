@@ -79,3 +79,15 @@ def test_project_onto_plane_vector(
 
   expected = _array(xnp, [2, 0, 0], expected_shape)
   _assert_equal(enp.project_onto_plane(u, v), expected, xnp)
+
+
+@pytest.mark.parametrize(
+    'dtype,scale', [(np.float16, 20), (np.float32, 1e10), (np.float32, 1e-12)]
+)
+def test_angle_between_scale_invariant(dtype, scale):
+  u = np.array([[scale, 0, 0], [1, 0, 0]], dtype=dtype)
+  v = np.array([scale, scale, 0], dtype=dtype)
+  actual = enp.angle_between(u, v, keepdims=True)
+  assert actual.shape == (2, 1)
+  assert actual.dtype == dtype
+  np.testing.assert_allclose(actual, np.pi / 4, rtol=1e-3)
