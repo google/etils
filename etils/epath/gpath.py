@@ -111,6 +111,10 @@ class _GPath(abstract_path.Path):
     def __new__(cls, *parts: PathLike) -> Self:
       return super().__new__(cls, *_process_parts(*parts))
 
+    # Before 3.12, `/` and `joinpath` do not call the constructor.
+    def _make_child(self, args):
+      return super()._make_child(_process_parts(*args))
+
   else:
 
     def __init__(self, *parts: PathLike) -> None:
@@ -347,14 +351,20 @@ def _is_tf_installed() -> bool:
 
 def _process_parts(*parts: PathLike) -> tuple[PathLike, ...]:
   """Supports the `xx://` prefix."""
-  full_path = '/'.join(os.fspath(p) for p in parts)
+  parts = [os.fspath(p) for p in parts]
+  # As with an absolute path, a URI discards the parts before it.
+  for i in reversed(range(1, len(parts))):
+    if parts[i].startswith(_URI_PREFIXES):
+      parts = parts[i:]
+      break
+  full_path = '/'.join(parts)
   if full_path.startswith(_URI_PREFIXES):
     prefix, _ = full_path.split('://', maxsplit=1)
     prefix = f'{prefix}://'
     new_prefix = _URI_MAP_ROOT[prefix]
     return (full_path.replace(prefix, new_prefix, 1),)
   else:
-    return parts
+    return tuple(parts)
 
 
 def _get_backend(p0: _GPath, p1: _GPath) -> backend_lib.Backend:
