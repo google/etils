@@ -516,5 +516,7 @@ def test_is_zonal_gcs_bucket(
 def test_join_uri_replaces_previous_parts():
   path = epath.Path('gs://b/a') / 'gs://other/file'
   assert os.fspath(path) == 'gs://other/file'
+  path = epath.Path('/a').joinpath('b', 's3://bucket')
+  assert os.fspath(path) == 's3://bucket'
   assert os.fspath(epath.Path('/a', 's3://bucket')) == 's3://bucket'
   assert os.fspath(epath.Path('gs://b') / 'c' / 'd') == 'gs://b/c/d'

@@ -111,6 +111,10 @@ class _GPath(abstract_path.Path):
     def __new__(cls, *parts: PathLike) -> Self:
       return super().__new__(cls, *_process_parts(*parts))
 
+    # Before 3.12, `/` and `joinpath` do not call the constructor.
+    def _make_child(self, args):
+      return super()._make_child(_process_parts(*args))
+
   else:
 
     def __init__(self, *parts: PathLike) -> None:
