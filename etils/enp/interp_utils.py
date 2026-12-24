@@ -105,18 +105,17 @@ def interp(
   from_ = tuple(xnp.asarray(v) for v in from_)
   to = tuple(xnp.asarray(v) for v in to)
 
-  # `a` can be scalar or array of shape=(x.shape[-1],), same for `b`
-  a, b = _linear_interp_factors(*from_, *to)
-  return a * x + b
-
-
-def _linear_interp_factors(
-    old_min: _MinMaxValue,
-    old_max: _MinMaxValue,
-    new_min: _MinMaxValue,
-    new_max: _MinMaxValue,
-) -> Tuple[Union[float, FloatArray['d']], Union[float, FloatArray['d']]]:  # pyrefly: ignore[not-a-type, unknown-name]
-  """Resolve the `y = a * x + b` equation and returns the factors."""
-  a = (new_min - new_max) / (old_min - old_max)  # pyrefly: ignore[unsupported-operation]
-  b = (old_min * new_max - new_min * old_max) / (old_min - old_max)  # pyrefly: ignore[unsupported-operation]
-  return a, b
+  old_min, old_max = from_
+  new_min, new_max = to
+  slope = (new_min - new_max) / (old_min - old_max)
+  # Center on the nearer endpoint to avoid cancellation at either end.
+  if lazy.as_np_dtype(x.dtype).kind == 'f':
+    from_min = x - old_min
+    from_max = x - old_max
+    return xnp.where(
+        xnp.abs(from_min) <= xnp.abs(from_max),
+        slope * from_min + new_min,
+        slope * from_max + new_max,
+    )
+  # Subtracting in the input dtype can wrap for integer arrays.
+  return slope * x + (new_min - slope * old_min)
