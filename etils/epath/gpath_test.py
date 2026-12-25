@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import random
 import types
 from unittest import mock
 
@@ -486,6 +487,50 @@ def test_equality_across_flavours():
   assert hash(epath.Path('gs://bucket/x')) == hash(epath.Path('/gs/bucket/x'))
   assert epath.Path('gs://bucket/x') != epath.Path('gs://other/x')
   assert epath.Path('subdir') != epath.Path('other')
+
+
+def _random_segments(rng: random.Random) -> list[str]:
+  words = ['alpha', 'beta', 'dir', 'file.txt', 'x_1', 'deep']
+  return [rng.choice(words) for _ in range(rng.randint(1, 4))]
+
+
+def test_equality_properties_random_paths():
+  rng = random.Random(820)
+  for _ in range(200):
+    segments = _random_segments(rng)
+    posix_str = '/'.join(segments)
+    windows_str = posix_str.replace('/', '\\')
+    other_str = '/'.join(segments + ['other'])
+    posix_path = epath.gpath.PosixGPath(posix_str)
+    windows_path = epath.gpath.WindowsGPath(windows_str)
+    other_path = epath.gpath.PosixGPath(other_str)
+    # Cross-flavour equality, symmetry, and hash consistency.
+    assert posix_path == windows_path == posix_path
+    assert hash(posix_path) == hash(windows_path)
+    assert len({posix_path, windows_path}) == 1
+    assert {posix_path: 'v'}[windows_path] == 'v'
+    # Reflexivity and inequality with a different canonical path.
+    assert posix_path == posix_path
+    assert posix_path != other_path != windows_path
+    # Non-path operands are never equal.
+    assert posix_path != posix_str
+    assert posix_path != None  # noqa: E711
+    assert posix_path != 42
+
+
+def test_equality_properties_random_uri_paths():
+  rng = random.Random(821)
+  for _ in range(200):
+    bucket = f'bucket{rng.randint(0, 9999)}'
+    suffix = '/'.join(_random_segments(rng))
+    uri_path = epath.Path(f'gs://{bucket}/{suffix}')
+    local_posix = epath.gpath.PosixGPath(f'/gs/{bucket}/{suffix}')
+    local_windows = epath.gpath.WindowsGPath(
+        '\\gs\\' + bucket + '\\' + suffix.replace('/', '\\')
+    )
+    assert uri_path == local_posix == local_windows
+    assert hash(uri_path) == hash(local_posix) == hash(local_windows)
+    assert len({uri_path, local_posix, local_windows}) == 1
 
 
 @pytest.mark.parametrize(
