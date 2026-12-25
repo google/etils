@@ -171,6 +171,35 @@ class _GPath(abstract_path.Path):
   def __repr__(self) -> str:
     return f'{type(self).__name__}({self._path_str!r})'
 
+  @property
+  def _canonical_str(self) -> str:
+    """Canonical string form used for equality across flavours.
+
+    `PurePath.__eq__` requires both paths to share a flavour, but URI paths
+    are always `PosixGPath` while local paths use the OS flavour, so e.g.
+    `epath.Path('subdir')` (Windows) never equals a `relative_to` result
+    computed from a `gs://` path (POSIX). Compare canonical strings instead:
+    separators are normalized to `/` and the Windows local form of a URI
+    path maps to its `gs://bucket/x` form. Comparisons with
+    plain `pathlib` paths (non-`_GPath`) keep `PurePath` semantics via
+    `NotImplemented`.
+    """
+    path_str = self._path_str.replace('\\', '/')
+    if self._uri_scheme:
+      return path_str
+    parts = path_str.split('/')
+    if len(parts) >= 3 and parts[0] == '' and parts[1] in _URI_SCHEMES:
+      return f'{parts[1]}://' + '/'.join(parts[2:])
+    return path_str
+
+  def __eq__(self, other: object) -> bool:
+    if not isinstance(other, _GPath):
+      return NotImplemented
+    return self._canonical_str == other._canonical_str
+
+  def __hash__(self) -> int:
+    return hash(self._canonical_str)
+
   def as_uri(self) -> str:
     if self._uri_scheme:  # s3://,...
       return self._path_str
