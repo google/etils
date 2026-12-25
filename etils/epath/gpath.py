@@ -46,6 +46,11 @@ _URI_MAP_ROOT = {
     'hf://': '/hf/',
 }
 
+# First path segments under `/gs/` that are local directories rather than
+# GCS buckets. The TSUBAME supercomputer uses `/gs/bs` and `/gs/fs` as
+# local storage (https://github.com/google/etils/issues/734).
+_GS_LOCAL_ROOTS = frozenset({'bs', 'fs'})
+
 
 def _epath_use_tf() -> bool:
   return os.environ.get('EPATH_USE_TF', '').lower() not in [
@@ -129,6 +134,13 @@ class _GPath(abstract_path.Path):
         and self.parts[0] == '/'
         and self.parts[1] in _URI_SCHEMES
     ):
+      if (
+          self.parts[1] == 'gs'
+          and len(self.parts) > 2
+          and self.parts[2] in _GS_LOCAL_ROOTS
+      ):
+        # Local TSUBAME storage, not a GCS bucket (see `_GS_LOCAL_ROOTS`).
+        return None
       return self.parts[1]
     else:
       return None
