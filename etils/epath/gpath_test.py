@@ -110,6 +110,18 @@ def test_repr_s3():
   assert os.fspath(path) == 's3://bucket/some/other/file.json/other'
 
 
+def test_gs_local_roots_are_local_paths():
+  # TSUBAME `/gs/bs` and `/gs/fs` are local storage, not GCS buckets (#734).
+  for local in ('/gs/bs', '/gs/bs/foo', '/gs/fs', '/gs/fs/foo'):
+    path = epath.gpath.PosixGPath(local)
+    assert str(path) == local
+    assert path.as_uri() == f'file://{local}'
+
+  # Other `/gs/<bucket>` paths still map to GCS (segment-aware).
+  assert str(epath.gpath.PosixGPath('/gs/mybucket/foo')) == 'gs://mybucket/foo'
+  assert str(epath.gpath.PosixGPath('/gs/bsx/foo')) == 'gs://bsx/foo'
+
+
 def test_repr_windows():
   path = epath.gpath.WindowsGPath('C:\\Program Files\\Directory')
   assert isinstance(path, epath.gpath.WindowsGPath)
