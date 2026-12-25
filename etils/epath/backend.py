@@ -239,6 +239,7 @@ class _OsPathBackend(Backend):
         is_directory=stat_lib.S_ISDIR(st.st_mode),
         length=st.st_size,
         mtime=int(st.st_mtime),
+        mtime_ns=st.st_mtime_ns,
         owner=owner,
         group=group,
         mode=st.st_mode,
@@ -412,6 +413,7 @@ class _TfBackend(Backend):
         is_directory=st.is_directory,
         length=st.length,
         mtime=st.mtime_nsec // 1_000_000_000,
+        mtime_ns=st.mtime_nsec,
         owner=None,  # Not available.
         group=None,  # Not available.
         mode=None,
@@ -593,13 +595,16 @@ class _FileSystemSpecBackend(Backend):
     mtime_obj = info.get('mtime')
     if mtime_obj is None:
       mtime = 0
+      mtime_ns = 0
     elif isinstance(mtime_obj, datetime.datetime):
       # obtain the POSIX timestamp
       mtime_timestamp = mtime_obj.timestamp()
       # convert to sec since the epoch
       mtime = int(mtime_timestamp)
+      mtime_ns = int(mtime_timestamp * 1_000_000_000)
     elif isinstance(mtime_obj, (int, float)):
       mtime = int(mtime_obj)
+      mtime_ns = int(mtime_obj * 1_000_000_000)
     else:
       raise RuntimeError(f'Unsupported mtime type: {type(mtime_obj)}')
 
@@ -607,6 +612,7 @@ class _FileSystemSpecBackend(Backend):
         is_directory=info.get('type') == 'directory',
         length=info.get('size'),  # pyrefly: ignore[bad-argument-type]
         mtime=mtime,
+        mtime_ns=mtime_ns,
         owner=info.get('owner'),
         group=info.get('group'),
         mode=info.get('mode'),

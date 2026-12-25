@@ -521,6 +521,10 @@ def _test_stat(
     assert st.is_directory
     assert st.length == st_gt.st_size
     assert st.mtime == int(st_gt.st_mtime)
+    if backend == epath.backend.os_backend:
+      assert st.mtime_ns == st_gt.st_mtime_ns
+    else:
+      assert st.mtime_ns // 1_000_000_000 == st.mtime
     if backend in {epath.backend.tf_backend, epath.backend.fsspec_backend}:
       assert not st.owner
       assert not st.group
@@ -539,6 +543,10 @@ def _test_stat(
     assert not st.is_directory
     assert st.length == st_gt.st_size
     assert st.mtime == int(st_gt.st_mtime)
+    if backend == epath.backend.os_backend:
+      assert st.mtime_ns == st_gt.st_mtime_ns
+    else:
+      assert st.mtime_ns // 1_000_000_000 == st.mtime
     if backend in {epath.backend.tf_backend, epath.backend.fsspec_backend}:
       assert not st.owner
       assert not st.group
