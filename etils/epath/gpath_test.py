@@ -476,6 +476,18 @@ def test_relative_to():
     path.relative_to('gs://bucket/other-dir')
 
 
+def test_equality_across_flavours():
+  # URI paths are PosixGPath while local paths use the OS flavour; equality
+  # and hashing compare the canonical string form across flavours (#820).
+  gs_path = epath.Path('gs://bucket/dir/file.txt')
+  assert gs_path.relative_to('gs://bucket/dir') == epath.Path('file.txt')
+  assert gs_path.relative_to(gs_path) == epath.Path('.')
+  assert epath.Path('gs://bucket/x') == epath.Path('/gs/bucket/x')
+  assert hash(epath.Path('gs://bucket/x')) == hash(epath.Path('/gs/bucket/x'))
+  assert epath.Path('gs://bucket/x') != epath.Path('gs://other/x')
+  assert epath.Path('subdir') != epath.Path('other')
+
+
 @pytest.mark.parametrize(
     'bucket,layout,expected',
     [
