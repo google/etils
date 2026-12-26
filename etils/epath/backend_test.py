@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import grp
 import os
 import pathlib
@@ -848,3 +849,25 @@ _SRC_DST_ITEMS = (
         expected_copy_overwrite=IsADirectoryError(),
     ),
 )
+
+def test_mtime_to_ns_datetime_is_exact():
+  # Float `timestamp() * 1e9` gave ...01024 here; integer arithmetic is exact.
+  aware = datetime.datetime(
+      2024, 1, 1, tzinfo=datetime.timezone.utc
+  ) + datetime.timedelta(microseconds=1)
+  assert epath.backend._mtime_to_ns(aware) == (1704067200, 1704067200000001000)
+
+  naive = datetime.datetime(2024, 1, 1, 12, 30, 15, 123456)
+  mtime, mtime_ns = epath.backend._mtime_to_ns(naive)
+  assert mtime_ns % 1_000_000_000 == 123_456_000  # microseconds preserved
+  assert mtime == mtime_ns // 1_000_000_000
+
+
+def test_mtime_to_ns_pre_epoch_seconds_contract():
+  # `mtime` floors `mtime_ns`, so both fields agree before the epoch:
+  # truncation toward zero would give mtime=0 with mtime_ns // 1e9 == -1.
+  assert epath.backend._mtime_to_ns(-0.5) == (-1, -500_000_000)
+  pre_epoch = datetime.datetime(
+      1969, 12, 31, 23, 59, 59, 500000, tzinfo=datetime.timezone.utc
+  )
+  assert epath.backend._mtime_to_ns(pre_epoch) == (-1, -500_000_000)
