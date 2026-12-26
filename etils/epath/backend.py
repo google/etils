@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import abc
+import calendar
 import contextlib
 import datetime
 import functools
@@ -25,6 +26,7 @@ import os
 import pathlib
 import shutil
 import stat as stat_lib
+import time
 import typing
 from typing import Any, Callable, Iterator, NoReturn, Optional, Union
 
@@ -239,6 +241,7 @@ class _OsPathBackend(Backend):
         is_directory=stat_lib.S_ISDIR(st.st_mode),
         length=st.st_size,
         mtime=int(st.st_mtime),
+        mtime_ns=st.st_mtime_ns,
         owner=owner,
         group=group,
         mode=st.st_mode,
@@ -412,10 +415,35 @@ class _TfBackend(Backend):
         is_directory=st.is_directory,
         length=st.length,
         mtime=st.mtime_nsec // 1_000_000_000,
+        mtime_ns=st.mtime_nsec,
         owner=None,  # Not available.
         group=None,  # Not available.
         mode=None,
     )
+
+
+def _mtime_to_ns(mtime_obj: Any) -> tuple[int, int]:
+  """Converts an fsspec `mtime` value to `(mtime, mtime_ns)`.
+
+  `mtime` is `mtime_ns // 1_000_000_000` (floor), matching the other
+  backends, so the two fields always agree — including pre-epoch times,
+  where truncation toward zero would give `mtime=0` for `mtime=-0.5`
+  while `mtime_ns // 1_000_000_000 == -1`.
+  """
+  if isinstance(mtime_obj, datetime.datetime):
+    # Integer arithmetic only: float `timestamp() * 1e9` loses precision
+    # (2024-01-01T00:00:00.000001Z -> ...01024 instead of ...01000).
+    # `timetuple()` drops microseconds, which are added back exactly.
+    if mtime_obj.tzinfo is not None:
+      sec = calendar.timegm(mtime_obj.utctimetuple())
+    else:
+      sec = int(time.mktime(mtime_obj.timetuple()))
+    mtime_ns = sec * 1_000_000_000 + mtime_obj.microsecond * 1_000
+  elif isinstance(mtime_obj, (int, float)):
+    mtime_ns = int(mtime_obj * 1_000_000_000)
+  else:
+    raise RuntimeError(f'Unsupported mtime type: {type(mtime_obj)}')
+  return mtime_ns // 1_000_000_000, mtime_ns
 
 
 class _FileSystemSpecBackend(Backend):
@@ -592,21 +620,15 @@ class _FileSystemSpecBackend(Backend):
 
     mtime_obj = info.get('mtime')
     if mtime_obj is None:
-      mtime = 0
-    elif isinstance(mtime_obj, datetime.datetime):
-      # obtain the POSIX timestamp
-      mtime_timestamp = mtime_obj.timestamp()
-      # convert to sec since the epoch
-      mtime = int(mtime_timestamp)
-    elif isinstance(mtime_obj, (int, float)):
-      mtime = int(mtime_obj)
+      mtime, mtime_ns = 0, 0
     else:
-      raise RuntimeError(f'Unsupported mtime type: {type(mtime_obj)}')
+      mtime, mtime_ns = _mtime_to_ns(mtime_obj)
 
     return stat_utils.StatResult(
         is_directory=info.get('type') == 'directory',
         length=info.get('size'),  # pyrefly: ignore[bad-argument-type]
         mtime=mtime,
+        mtime_ns=mtime_ns,
         owner=info.get('owner'),
         group=info.get('group'),
         mode=info.get('mode'),

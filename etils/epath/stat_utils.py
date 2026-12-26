@@ -26,6 +26,7 @@ class StatResult:
     is_directory: Whether the file is a directory
     length: Size in bytes
     mtime: Time since last modification (in sec since the epoch)
+    mtime_ns: Time since last modification (in ns since the epoch)
     owner: the owner of the path.
     group: the group of the path.
     mode: the st_mode of the path.
@@ -37,3 +38,4 @@ class StatResult:
   owner: Optional[str] = None
   group: Optional[str] = None
   mode: Optional[int] = None
+  mtime_ns: Optional[int] = None
