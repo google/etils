@@ -83,6 +83,12 @@ def test_zip_dict():
     list(epy.zip_dict(d1, d0))  # pyrefly: ignore[bad-argument-type]
 
 
+def test_zip_dict_validates_before_first_yield():
+  rows = epy.zip_dict({'a': 1, 'b': 2}, {'a': 3})
+  with pytest.raises(KeyError):
+    next(rows)
+
+
 def test_zip_dict_missing_keys_with_defaultdict():
   first = {'a': 1, 'b': 2}
   d = collections.defaultdict(int, a=10)
