@@ -272,3 +272,18 @@ def test_unfrozen_cicle():
   x.y.y = x
   x = x.frozen()
   assert x.y.y is x
+
+def test_unfrozen_is_unhashable():
+  # Regression test for issue #407: an unfrozen (mutable) copy must not
+  # be hashable, like a mutable dataclass, while the frozen original is.
+  x_origin = A(x=1)
+  hash(x_origin)  # Frozen dataclass is hashable, no error.
+
+  x = x_origin.unfrozen()  # pyrefly: ignore[missing-attribute]
+  with pytest.raises(TypeError, match='unhashable'):
+    hash(x)
+
+  # The proxy itself still works as a mutable copy.
+  x.x = 2
+  assert x.x == 2
+  assert x.frozen() == A(x=2)

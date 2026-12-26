@@ -82,6 +82,11 @@ class _MutableProxy(Generic[_T]):
   def __init__(self, impl: _MutableProxyImpl):
     super().__setattr__('_edc_impl', impl)
 
+  # Mutable proxies are unhashable, mirroring mutable dataclasses
+  # (eq=True, frozen=False), whose __hash__ is None. The identity hash
+  # inherited from object would silently stay valid after mutation.
+  __hash__ = None
+
   def unfrozen(self) -> NoReturn:
     raise ValueError('Object is already unfrozen. Cannot call `.unfrozen()`.')
 
