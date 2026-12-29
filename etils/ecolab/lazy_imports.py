@@ -204,7 +204,7 @@ with _builder.replace_imports(is_std=False):
   # Could try to explicitly import inside a `if typing.TYPE_CHECKING:`
   tqdm.auto  # pylint: disable=pointless-statement
   tqdm.notebook  # pylint: disable=pointless-statement
-  import tree
+  import tree  # pyrefly: ignore[missing-import]
   import typeguard  # pyrefly: ignore[missing-import]
   import typing_extensions
   import plotly  # pyrefly: ignore[missing-import]
