@@ -75,11 +75,11 @@ def project_onto_vector(
     v: FloatArray[..., 3],  # pyrefly: ignore[not-a-type]
 ) -> FloatArray[..., 3]:  # pyrefly: ignore[not-a-type]
   """Project `u` onto `v`."""
-  return (
-      batch_dot(u, v, keepdims=True)
-      / compat.norm(v, axis=-1, keepdims=True) ** 2
-      * v
-  )
+  # The projection depends only on direction. Keep the largest component
+  # at unit magnitude so squaring a valid normal cannot overflow or underflow.
+  xnp = numpy_utils.lazy.get_xnp(v)
+  v = v / xnp.amax(xnp.abs(v), axis=-1, keepdims=True)
+  return batch_dot(u, v, keepdims=True) / batch_dot(v, v, keepdims=True) * v
 
 
 @checking.check_and_normalize_arrays(strict=False)
