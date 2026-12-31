@@ -98,3 +98,10 @@ def test_zip_dict_three():
   d2 = {'a': 100, 'c': 300}
   with pytest.raises(KeyError):
     list(epy.zip_dict(d0, d1, d2))  # pyrefly: ignore[bad-argument-type]
+
+
+def test_zip_dict_checks_later_dicts_before_yielding():
+  rows = epy.zip_dict({'a': 1, 'b': 2}, {'a': 3})
+  with pytest.raises(KeyError, match='b'):
+    next(rows)
+  assert list(epy.zip_dict()) == []
