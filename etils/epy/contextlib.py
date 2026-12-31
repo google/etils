@@ -75,11 +75,15 @@ class ContextManager(abc.ABC, Generic[_T]):
 
   def __enter__(self) -> _T:
     # object.__setattr__ to support frozen dataclasses
-    object.__setattr__(self, '_epy_cm', self.__contextmanager__())
-    return self._epy_cm.__enter__()
+    manager = self.__contextmanager__()
+    result = manager.__enter__()
+    if not hasattr(self, '_epy_managers'):
+      object.__setattr__(self, '_epy_managers', [])
+    self._epy_managers.append(manager)
+    return result
 
   def __exit__(self, exc_type, exc_value, traceback) -> None:
-    return self._epy_cm.__exit__(exc_type, exc_value, traceback)
+    return self._epy_managers.pop().__exit__(exc_type, exc_value, traceback)
 
 
 # Should use `contextlib.nested` instead if outputs are required?

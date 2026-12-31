@@ -80,3 +80,12 @@ def test_exitstack():
 
   assert a1.state == ['start:1', 'end:1']
   assert a2.state == ['start:2', 'end:2']
+
+
+def test_nested_instance_closes_each_scope():
+  cm = A(1)
+  with cm:
+    with cm:
+      assert cm.state == ['start:1', 'start:1']
+    assert cm.state == ['start:1', 'start:1', 'end:1']
+  assert cm.state == ['start:1', 'start:1', 'end:1', 'end:1']
