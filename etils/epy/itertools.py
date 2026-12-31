@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import collections
-import itertools
 
 from typing import Any, Callable, Iterable, Iterator, TypeVar
 
@@ -143,13 +142,13 @@ def zip_dict(
   Raises:
     KeyError: If dicts does not contain the same keys.
   """
-  # Set does not keep order like dict, so only use set to compare keys
-  all_keys = set(itertools.chain(*dicts))  # pyrefly: ignore[bad-argument-type]
+  if not dicts:
+    return
   d0 = dicts[0]
+  # Check every input before yielding any partial results.
+  for other in dicts[1:]:
+    if other.keys() != d0.keys():
+      raise KeyError(f'Missing keys: {other.keys() ^ d0.keys()}')
 
-  if len(all_keys) != len(d0):  # pyrefly: ignore[bad-argument-type]
-    raise KeyError(f'Missing keys: {all_keys ^ set(d0)}')  # pyrefly: ignore[bad-argument-type]
-
-  for key in d0:  # set merge all keys  # pyrefly: ignore[not-iterable]
-    # Will raise KeyError if the dict don't have the same keys
+  for key in d0:
     yield key, tuple(d[key] for d in dicts)  # pyrefly: ignore[bad-index, invalid-yield]
