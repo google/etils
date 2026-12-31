@@ -79,3 +79,11 @@ def test_project_onto_plane_vector(
 
   expected = _array(xnp, [2, 0, 0], expected_shape)
   _assert_equal(enp.project_onto_plane(u, v), expected, xnp)
+
+
+@enp.testing.parametrize_xnp()
+def test_projection_invariant_to_normal_scale(xnp: enp.NpModule):
+  u = xnp.asarray([2., 3., 4.], dtype=xnp.float32)
+  v = xnp.asarray([[0., 1e24, 0.], [0., -1e-24, 0.]], dtype=xnp.float32)
+  _assert_equal(enp.project_onto_vector(u, v), [[0., 3., 0.]] * 2, xnp)
+  _assert_equal(enp.project_onto_plane(u, v), [[2., 0., 4.]] * 2, xnp)
