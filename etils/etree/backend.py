@@ -234,7 +234,21 @@ class Python(Backend):
       return map_fn(*trees)
 
   def flatten(self, tree, *, is_leaf=None):
-    return list(self._flatten(tree, is_leaf=is_leaf)), tree
+    if is_leaf is None:
+      return list(self._flatten(tree, is_leaf=None)), tree
+
+    # Replace each leaf with its position, so unflatten treats containers
+    # marked as leaves as opaque even without access to the predicate.
+    leaves = []
+
+    def record_leaf(value):
+      leaves.append(value)
+      return len(leaves) - 1
+
+    structure = self.map(record_leaf, tree, is_leaf=is_leaf)
+    # map preserves insertion order, but flatten traverses sorted keys.
+    order = self._flatten(structure, is_leaf=None)
+    return [leaves[i] for i in order], structure
 
   def _flatten(self, tree, is_leaf):
     """`flatten` recursive implementation."""

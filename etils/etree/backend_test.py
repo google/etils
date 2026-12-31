@@ -83,3 +83,24 @@ def test_py_map_defaultdict():
   d2 = etree.py.backend.unflatten(tree_struct, flat0)
   assert d2 == d
   assert isinstance(d2, collections.defaultdict)
+
+
+def test_py_custom_leaf_round_trip():
+  tree = {'z': [1, 2], 'a': (3, [4, 5])}
+  leaves, structure = etree.py.backend.flatten(
+      tree, is_leaf=lambda node: isinstance(node, list)
+  )
+  assert leaves == [3, [4, 5], [1, 2]]
+  rebuilt = etree.py.backend.unflatten(structure, [6, [7], [8, 9, 10]])
+  assert rebuilt == {'z': [8, 9, 10], 'a': (6, [7])}
+  assert list(rebuilt) == ['z', 'a']
+  assert etree.py.backend.unflatten(structure, leaves) == tree
+
+
+def test_py_root_as_custom_leaf():
+  root = {'nested': (1, 2)}
+  leaves, structure = etree.py.backend.flatten(
+      root, is_leaf=lambda node: isinstance(node, dict)
+  )
+  assert leaves == [root]
+  assert etree.py.backend.unflatten(structure, ['replacement']) == 'replacement'
