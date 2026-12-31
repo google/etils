@@ -82,7 +82,9 @@ class TreeAPI:
       launch_worker = functools.partial(executor.submit, map_fn)
       futures = self.backend.map(launch_worker, *trees, is_leaf=is_leaf)
 
-      leaves, _ = self.backend.flatten(futures, is_leaf=is_leaf)
+      # The predicate describes the input, whose leaves have already been
+      # replaced by futures. A container of futures can match it by accident.
+      leaves, _ = self.backend.flatten(futures)
 
       itr = concurrent.futures.as_completed(leaves)
       if progress_bar:

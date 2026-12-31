@@ -70,6 +70,20 @@ def test_py_map():
   assert isinstance(unflat['a'][2], collections.UserDict)  # pyrefly: ignore[bad-index]
 
 
+def test_py_parallel_map_nested_vectors():
+  def is_vector(node):
+    return isinstance(node, list) and all(
+        not isinstance(value, list) for value in node
+    )
+
+  # Mapping turns each vector into a Future. Reapplying is_vector would
+  # now treat the entire outer list as a single worker.
+  tree = [[1, 2], [], [3, 4, 5]]
+  expected = etree.py.map(sum, tree, is_leaf=is_vector)
+  assert expected == [3, 0, 12]
+  assert etree.py.parallel_map(sum, tree, is_leaf=is_vector) == expected
+
+
 def test_py_map_defaultdict():
   d = collections.defaultdict(int)
   d[0] = 1
