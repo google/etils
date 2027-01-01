@@ -248,3 +248,16 @@ def test_pretty_repr_keeps_distinct_keys_with_same_repr():
   values = {float('nan'): 1, float('nan'): 2}
   assert epy.pretty_repr(values) == '{nan: 1, nan: 2}'
   assert epy.pretty_repr({'x': [1, 2]}) == "{'x': [1, 2]}"
+
+
+def test_pretty_repr_keeps_colliding_keys_in_wrapped_mappings():
+  for mapping in (collections.OrderedDict, collections.UserDict):
+    values = mapping([(float('nan'), 'first'), (float('nan'), 'second')])
+    values['self'] = values
+    assert epy.pretty_repr(values) == epy.dedent(f"""
+    {mapping.__name__}({{
+        nan: 'first',
+        nan: 'second',
+        'self': ...,
+    }})
+    """)
