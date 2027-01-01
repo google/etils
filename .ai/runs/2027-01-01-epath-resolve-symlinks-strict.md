@@ -26,10 +26,10 @@
 
 ### Phase 1: Fix Path.resolve() and add unit tests
 
-- [ ] 1.1 Update _GPath.resolve() to resolve symlinks and honor strict
-- [ ] 1.2 Add unit tests for symlink resolution and strict=True
+- [x] 1.1 Update _GPath.resolve() to resolve symlinks and honor strict — 5d49880
+- [x] 1.2 Add unit tests for symlink resolution and strict=True — 5d49880
 
 ### Phase 2: Verification & Self-Review
 
-- [ ] 2.1 Run pytest verification suite
-- [ ] 2.2 Complete code and backward-compatibility self-review
+- [x] 2.1 Run pytest verification suite — 5d49880
+- [x] 2.2 Complete code and backward-compatibility self-review — 5d49880
