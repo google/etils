@@ -108,3 +108,5 @@ def test_shallow_copy_exits_independently(copy_while_active):
     first.close()
     assert original.state[-1] == 'end:1'
   assert original.state[-1] == 'end:2'
+  # After exiting, the copy should not retain an uncopyable generator.
+  assert copy.deepcopy(other) == other

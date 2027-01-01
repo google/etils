@@ -77,18 +77,21 @@ class ContextManager(abc.ABC, Generic[_T]):
     # object.__setattr__ to support frozen dataclasses
     manager = self.__contextmanager__()
     result = manager.__enter__()
-    # Shallow copies must not mutate the original's stack.
-    stack = getattr(self, '_epy_managers', ())
-    object.__setattr__(self, '_epy_managers', stack + (manager,))
+    # A shallow copy made inside a scope inherits the original's stack.
+    # Give the copy its own stack the first time it enters.
+    owner_id, stack = getattr(self, '_epy_managers', (None, None))
+    if owner_id != id(self):
+      stack = []
+      object.__setattr__(self, '_epy_managers', (id(self), stack))
+    stack.append(manager)
     return result
 
   def __exit__(self, exc_type, exc_value, traceback) -> None:
-    stack = self._epy_managers
-    if len(stack) == 1:
+    _, stack = self._epy_managers
+    manager = stack.pop()
+    if not stack:
       object.__delattr__(self, '_epy_managers')
-    else:
-      object.__setattr__(self, '_epy_managers', stack[:-1])
-    return stack[-1].__exit__(exc_type, exc_value, traceback)
+    return manager.__exit__(exc_type, exc_value, traceback)
 
 
 # Should use `contextlib.nested` instead if outputs are required?
