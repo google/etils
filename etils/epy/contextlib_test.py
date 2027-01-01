@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 from typing import Iterable
 
@@ -89,3 +90,21 @@ def test_nested_instance_closes_each_scope():
       assert cm.state == ['start:1', 'start:1']
     assert cm.state == ['start:1', 'start:1', 'end:1']
   assert cm.state == ['start:1', 'start:1', 'end:1', 'end:1']
+
+
+@pytest.mark.parametrize('copy_while_active', [False, True])
+def test_shallow_copy_exits_independently(copy_while_active):
+  original = A(1)
+  with original:
+    pass
+  if not copy_while_active:
+    other = copy.copy(original)
+  with contextlib.ExitStack() as first, contextlib.ExitStack() as second:
+    first.enter_context(original)
+    if copy_while_active:
+      other = copy.copy(original)
+    other.x = 2
+    second.enter_context(other)
+    first.close()
+    assert original.state[-1] == 'end:1'
+  assert original.state[-1] == 'end:2'
