@@ -133,24 +133,38 @@ def _wrap_init(init_fn):
   return new_init
 
 
+def _check_mutable(self, name, action):
+  if not hasattr(self, '_epy_is_init_done'):
+    raise ValueError(
+        'Child of `@epy.frozen` class should be `@epy.frozen` too. (Error'
+        f' raised by {type(self)})'
+    )
+  if self._epy_is_init_done:  # pylint: disable=protected-access
+    raise AttributeError(
+        f'Cannot {action} {name!r} in `@epy.frozen` class {type(self)}'
+    )
+
+
 def _wrap_setattr(setattr_fn):
   """`__setattr__` wrapper."""
 
   @functools.wraps(setattr_fn)
   def new_setattr(self, name, value):
-    if not hasattr(self, '_epy_is_init_done'):
-      raise ValueError(
-          'Child of `@epy.frozen` class should be `@epy.frozen` too. (Error'
-          f' raised by {type(self)})'
-      )
-    if not self._epy_is_init_done:  # pylint: disable=protected-access
-      return setattr_fn(self, name, value)
-    else:
-      raise AttributeError(
-          f'Cannot assign {name!r} in `@epy.frozen` class {type(self)}'
-      )
+    _check_mutable(self, name, 'assign')
+    return setattr_fn(self, name, value)
 
   return new_setattr
+
+
+def _wrap_delattr(delattr_fn):
+  """`__delattr__` wrapper."""
+
+  @functools.wraps(delattr_fn)
+  def new_delattr(self, name):
+    _check_mutable(self, name, 'delete')
+    return delattr_fn(self, name)
+
+  return new_delattr
 
 
 def frozen(cls: _Cls) -> _Cls:
@@ -183,6 +197,7 @@ def frozen(cls: _Cls) -> _Cls:
 
   cls.__init__ = _wrap_init(cls.__init__)
   cls.__setattr__ = _wrap_setattr(cls.__setattr__)
+  cls.__delattr__ = _wrap_delattr(cls.__delattr__)
   return cls
 
 

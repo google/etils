@@ -96,6 +96,32 @@ def test_frozen():
     a.w = 456  # pyrefly: ignore[missing-attribute]
 
 
+def test_frozen_deletion():
+  a = A()
+  with pytest.raises(AttributeError, match='Cannot delete'):
+    del a.x
+  assert a.x == 123
+
+
+def test_frozen_custom_deletion_during_init():
+  deleted = []
+
+  @epy.frozen
+  class Config:
+
+    def __init__(self):
+      self.temp = 1
+      del self.temp
+
+    def __delattr__(self, name):
+      deleted.append(name)
+      super().__delattr__(name)
+
+  config = Config()
+  assert not hasattr(config, 'temp')
+  assert deleted == ['temp']
+
+
 def test_frozen_inheritance_no_init():
   class B(A):
     pass

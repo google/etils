@@ -8,6 +8,10 @@ Changelog follow https://keepachangelog.com/ format.
 
 ## [Unreleased]
 
+*   `epy`:
+    *   [Fix] After initialization, `@epy.frozen` raises `AttributeError` when
+        deleting an attribute. This also prevents clearing a
+        `functools.cached_property` with `del obj.prop`.
 *   `eapp`:
     *   [Fix] `eapp.make_flags_parser`: annotate `cls` as `type[T]` so the
         returned parser is typed as returning `T`, and
