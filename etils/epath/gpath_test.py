@@ -20,6 +20,7 @@ import os
 import pathlib
 import types
 from unittest import mock
+import warnings
 
 from etils import epath
 from etils import epy
@@ -511,3 +512,18 @@ def test_is_zonal_gcs_bucket(
     assert epath.gpath._is_zonal_gcs_bucket(bucket) is expected
   finally:
     epath.gpath._is_zonal_gcs_bucket.cache_clear()
+
+
+def test_as_uri_no_deprecation_warning():
+  with warnings.catch_warnings():
+    warnings.simplefilter('error', DeprecationWarning)
+    assert epath.Path('/tmp/some/file.txt').as_uri() == (
+        'file:///tmp/some/file.txt'
+    )
+    assert (
+        epath.gpath.WindowsGPath('C:\\Program Files\\Directory').as_uri()
+        == 'file:///C:/Program%20Files/Directory'
+    )
+    assert epath.Path('gs://bucket/dir').as_uri() == 'gs://bucket/dir'
+    with pytest.raises(ValueError, match='relative path'):
+      epath.Path('relative/path').as_uri()

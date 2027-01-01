@@ -26,6 +26,7 @@ import sys
 import types
 import typing
 from typing import Any, Callable, ClassVar, Iterator, Optional, Self, TypeVar, Union
+import urllib.parse
 
 from etils import epy
 from etils.epath import abstract_path
@@ -174,7 +175,21 @@ class _GPath(abstract_path.Path):
   def as_uri(self) -> str:
     if self._uri_scheme:  # s3://,...
       return self._path_str
-    return super().as_uri()
+    if self._PATH is os.path:
+      return pathlib.Path(self._path_str).as_uri()
+    if not self.is_absolute():
+      raise ValueError("relative path can't be expressed as a file URI")
+    drive = self.drive
+    if len(drive) == 2 and drive[1] == ':':
+      prefix = 'file:///' + drive
+      path = self.as_posix()[2:]
+    elif drive:
+      prefix = 'file:'
+      path = self.as_posix()
+    else:
+      prefix = 'file://'
+      path = str(self)
+    return prefix + urllib.parse.quote_from_bytes(os.fsencode(path))
 
   def exists(self) -> bool:
     """Returns True if self exists."""
