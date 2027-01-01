@@ -23,6 +23,7 @@ import functools
 import glob as glob_lib
 import os
 import pathlib
+import posixpath
 import shutil
 import stat as stat_lib
 import typing
@@ -232,8 +233,14 @@ class _OsPathBackend(Backend):
       import grp  # pylint: disable=g-import-not-at-top
       import pwd  # pylint: disable=g-import-not-at-top
 
-      owner = pwd.getpwuid(st.st_uid).pw_name
-      group = grp.getgrgid(st.st_gid).gr_name
+      try:
+        owner = pwd.getpwuid(st.st_uid).pw_name
+      except KeyError:
+        owner = None
+      try:
+        group = grp.getgrgid(st.st_gid).gr_name
+      except KeyError:
+        group = None
 
     return stat_utils.StatResult(
         is_directory=stat_lib.S_ISDIR(st.st_mode),
@@ -534,13 +541,8 @@ class _FileSystemSpecBackend(Backend):
   def rename(self, path: PathLike, dst: PathLike) -> None:
     if self.exists(dst):
       raise FileExistsError(f'{dst} already exists. Cannot rename {path}.')
-    if self.isdir(path) and not self.isdir(dst):
-      if self.exists(dst):
-        raise FileExistsError(
-            f'Cannot rename a file ({path}) to a directory ({dst})'
-        )
     # Check that `dst` is in an existing folder
-    dst_folder = os.path.dirname(dst)
+    dst_folder = posixpath.dirname(os.fspath(dst))
     if not self.exists(dst_folder):
       raise FileNotFoundError(f'folder {dst_folder} does not exist')
     # Stringify paths, because PosixPaths do not implement len:
@@ -557,7 +559,7 @@ class _FileSystemSpecBackend(Backend):
           f'Cannot replace a directory {path} by a file {dst}'
       )
     # Check that `dst` is in an existing folder
-    dst_folder = os.path.dirname(dst)
+    dst_folder = posixpath.dirname(os.fspath(dst))
     if not self.exists(dst_folder):
       raise FileNotFoundError(f'folder {dst_folder} does not exist')
     # Stringify paths, because PosixPaths do not implement len:
