@@ -511,3 +511,23 @@ def test_is_zonal_gcs_bucket(
     assert epath.gpath._is_zonal_gcs_bucket(bucket) is expected
   finally:
     epath.gpath._is_zonal_gcs_bucket.cache_clear()
+
+
+def test_resolve_symlinks_and_strict(tmp_path: pathlib.Path):
+  target = tmp_path / 'target.txt'
+  target.write_text('hello')
+  link = tmp_path / 'link.txt'
+  link.symlink_to(target)
+
+  resolved = epath.Path(link).resolve()
+  assert isinstance(resolved, epath.Path)
+  assert resolved == target.resolve()
+  assert epath.Path(link).resolve(strict=True) == target.resolve()
+
+  missing = epath.Path(tmp_path / 'does_not_exist')
+  assert missing.resolve(strict=False) == (tmp_path / 'does_not_exist').resolve()
+  with pytest.raises(FileNotFoundError):
+    missing.resolve(strict=True)
+
+  win_path = epath.gpath.WindowsGPath('C:\\Program Files\\other')
+  assert isinstance(win_path.resolve(), epath.gpath.WindowsGPath)
