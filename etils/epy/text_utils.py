@@ -219,6 +219,14 @@ class Lines:
     return lines.join(collapse=collapse)
 
 
+def _mapping_parts(obj: Any) -> list[_Repr]:
+  # Distinct keys can have identical reprs (e.g. two NaNs). Keep one part
+  # per entry instead of using the rendered key as a dictionary key.
+  return [
+      _Repr(f'{pretty_repr(k)}: {pretty_repr(v)}') for k, v in obj.items()
+  ]
+
+
 def pprint(obj: Any) -> None:
   """Pretty print `obj`."""
   print(pretty_repr(obj))
@@ -282,16 +290,14 @@ def pretty_repr_top_level(obj: Any, *, force: bool = True) -> str:
     return lines
   elif type(obj) is dict:  # pylint: disable=unidiomatic-typecheck
     return Lines.make_block(
-        content={pretty_repr(k): v for k, v in obj.items()},
+        content=_mapping_parts(obj),
         braces='{',
-        equal=': ',
     )
   elif _is_dict_subclass(obj, force=force):  # pylint: disable=unidiomatic-typecheck
     return Lines.make_block(
         header=obj.__class__.__name__,
-        content={pretty_repr(k): v for k, v in obj.items()},
+        content=_mapping_parts(obj),
         braces=('({', '})'),
-        equal=': ',
     )
   elif _is_datclass(obj, force=force):
     all_fields = dataclasses.fields(obj)
@@ -329,16 +335,14 @@ def pretty_repr_top_level(obj: Any, *, force: bool = True) -> str:
   elif _is_immutabledict(obj, force=force):
     return Lines.make_block(
         header=obj.__class__.__name__,
-        content={pretty_repr(k): v for k, v in obj.items()},
+        content=_mapping_parts(obj),
         braces=('({', '})'),
-        equal=': ',
     )
   elif _is_userdict(obj, force=force):
     return Lines.make_block(
         header=obj.__class__.__name__,
-        content={pretty_repr(k): v for k, v in obj.items()},
+        content=_mapping_parts(obj),
         braces=('({', '})'),
-        equal=': ',
     )
   # TODO(epot): When the new fiddle version is release on PyPI, this
   # code could be activated (with the matching test).
