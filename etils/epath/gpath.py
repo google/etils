@@ -194,8 +194,9 @@ class _GPath(abstract_path.Path):
     return self._new(self._PATH.expanduser(self._path_str))
 
   def resolve(self, strict: bool = False) -> Self:
-    """Returns the abolute path."""
-    # TODO(epot): In pathlib, `resolve` also resolve the symlinks
+    """Returns the absolute path, resolving any symlinks."""
+    if self._uri_scheme is None and self._PATH is os.path:
+      return self._new(pathlib.Path(self._path_str).resolve(strict=strict))
     return self._new(self._PATH.abspath(self._path_str))
 
   def glob(self, pattern: str) -> Iterator[Self]:
