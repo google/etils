@@ -242,3 +242,9 @@ def test_pprint_namedtuple():
           y='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       )""")
   assert epy.pretty_repr(a) == text
+
+
+def test_pretty_repr_keeps_distinct_keys_with_same_repr():
+  values = {float('nan'): 1, float('nan'): 2}
+  assert epy.pretty_repr(values) == '{nan: 1, nan: 2}'
+  assert epy.pretty_repr({'x': [1, 2]}) == "{'x': [1, 2]}"
