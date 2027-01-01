@@ -840,3 +840,39 @@ _SRC_DST_ITEMS = (
         expected_copy_overwrite=IsADirectoryError(),
     ),
 )
+
+
+def test_os_backend_stat_unmapped_uid_gid(tmp_path: pathlib.Path):
+  f = tmp_path / 'file.txt'
+  f.write_text('abc')
+  with (
+      mock.patch.object(pwd, 'getpwuid', side_effect=KeyError(99999)),
+      mock.patch.object(grp, 'getgrgid', side_effect=KeyError(99999)),
+  ):
+    res = epath.backend.os_backend.stat(f)
+  assert res.owner is None
+  assert res.group is None
+  assert res.length == 3
+  assert not res.is_directory
+
+
+def test_fsspec_backend_rename_replace_uri_dirname():
+  import ntpath  # pylint: disable=g-import-not-at-top
+
+  fake_fs = mock.MagicMock()
+  fake_fs.exists.side_effect = lambda p: p in {'gs://bucket/src', 'gs://bucket/dir'}
+  fake_fs.isdir.return_value = False
+
+  backend = epath.backend.fsspec_backend
+  with (
+      mock.patch.object(backend, 'fs', return_value=fake_fs),
+      mock.patch.object(os, 'path', ntpath),
+  ):
+    backend.rename('gs://bucket/src', 'gs://bucket/dir/dst')
+    fake_fs.rename.assert_called_with(
+        'gs://bucket/src', 'gs://bucket/dir/dst', recursive=True
+    )
+    backend.replace('gs://bucket/src', 'gs://bucket/dir/dst2')
+    fake_fs.rename.assert_called_with(
+        'gs://bucket/src', 'gs://bucket/dir/dst2', recursive=True
+    )
